@@ -20,7 +20,7 @@ def route_export(start, end, path, names, *, now, ship_size, notices, full_route
             name = text(names.get(system_id, str(system_id)))
             return f'<a href="showinfo:5//{system_id}">{name}</a>' if linked else name
 
-        title = f"RouteFinder: {system(start)} → {system(end)}"
+        title = f"{system(start)} → {system(end)}"
         if linked:
             title = f"<b>{title}</b>"
         gates = sum(e.source == "gate" for e in path)
@@ -37,21 +37,19 @@ def route_export(start, end, path, names, *, now, ship_size, notices, full_route
                 last = edge.destination
                 continue
             if count:
-                lines.append(f"Travel to {system(last)} ({count} gate jumps)")
+                lines.append(f"Travel to {system(last)} ({count} jumps)")
                 count = 0
             origin, destination = system(edge.origin), system(edge.destination)
             if edge.source == "gate":
                 lines.append(f"Gate to {destination}")
             elif edge.source == "bridge":
-                lines.append(f"Ansiblex: {origin} → {destination} (verify access)")
+                lines.append(f"Ansiblex: {origin} → {destination}")
             else:
-                source = "EVE Scout" if edge.source == "scout" else "Wanderer"
-                signature = text(edge.signature) if edge.signature else "unknown; scan required"
-                lines.append(f"Wormhole: {origin} → {destination} | {signature} [{source}]")
+                signature = text(edge.signature) if edge.signature else "SIG: Unknown"
+                lines.append(f"WH: {origin} → {destination} | {signature}")
         if count:
-            lines.append(f"Travel to {system(last)} ({count} gate jumps)")
-        lines.append("Destination reached." if path else "Already at destination.")
-        lines.append("Verify wormhole lifetime, mass, signatures and Ansiblex transit access.")
-        lines.extend(text(notice) for notice in notices)
+            lines.append(f"Travel to {system(last)} ({count} jumps)")
+        if not path:
+            lines.append("Already at destination.")
         return ("<br>" if linked else "\n").join(lines)
     return render(True), render(False)

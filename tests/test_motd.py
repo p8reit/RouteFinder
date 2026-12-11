@@ -15,9 +15,11 @@ class MotdTests(unittest.TestCase):
         for system in names:
             self.assertIn(f"showinfo:5//{system}",motd)
         self.assertIn("ABC-123",motd)
-        self.assertIn("scan required",motd)
+        self.assertIn("SIG: Unknown",motd)
         self.assertIn("Ansiblex",motd)
-        self.assertIn("Check &lt;mass&gt;",motd)
+        for output in (motd, plain):
+            for warning in ("Check", "verify access", "Verify wormhole", "scan required", "[EVE Scout]", "[Wanderer]"):
+                self.assertNotIn(warning, output)
         self.assertIn("4 jumps",plain)
         self.assertNotIn("**",plain)
         self.assertNotIn("<a ",plain)
