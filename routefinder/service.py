@@ -24,7 +24,7 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
         close_old_connections()
 
 
-def _calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False, use_bridges=True):
+def _snapshot(discord_id, guild_id, origin, ship_size):
     from django.db import close_old_connections
     from django.conf import settings
     from allianceauth.services.modules.discord.models import DiscordUser
@@ -49,8 +49,8 @@ def _calculate(discord_id, guild_id, origin, destination, ship_size, full_route=
         matches = list(SolarSystem.objects.filter(name__iexact=name.strip()).values_list("id", "name")[:2])
         return matches[0] if len(matches) == 1 else None
 
-    start, end = resolve(origin), resolve(destination)
-    if start is None or end is None:
+    start = resolve(origin)
+    if start is None:
         return "Unknown or ambiguous solar system. Enter its exact name."
 
     gates = load_gates()
@@ -89,6 +89,19 @@ def _calculate(discord_id, guild_id, origin, destination, ship_size, full_route=
             allowed.clear()
             notices.append("Private map authorization changed; using public routing.")
 
+    return start, gates, edges, allowed, notices
+
+
+def _calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False, use_bridges=True):
+    from eve_sde.models import SolarSystem
+    snapshot = _snapshot(discord_id, guild_id, origin, ship_size)
+    if isinstance(snapshot, str):
+        return snapshot
+    start, gates, edges, allowed, notices = snapshot
+    matches = list(SolarSystem.objects.filter(name__iexact=destination.strip()).values_list('id', 'name')[:2])
+    if len(matches) != 1:
+        return 'Unknown or ambiguous destination solar system.'
+    end = matches[0]
     now = datetime.now(timezone.utc)
     options = dict(now=now, ship_size=ship_size)
     baseline = find_route(gates, start[0], end[0], gates_only=True, **options)

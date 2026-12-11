@@ -6,6 +6,7 @@ from asgiref.sync import sync_to_async
 from django.conf import settings
 
 from routefinder.service import calculate
+from routefinder.staging import staging_routes, staging_detail
 from routefinder.systems import search_systems, system_catalog
 
 logger = logging.getLogger(__name__)
@@ -17,6 +18,49 @@ async def system_autocomplete(ctx: discord.AutocompleteContext):
     except Exception as exc:
         logger.error("RouteFinder autocomplete failed: %s", type(exc).__name__)
         return []
+
+
+async def send_private(ctx, result):
+    chunk = ""
+    for line in result.splitlines():
+        if len(chunk) + len(line) + 1 > 1900:
+            await ctx.followup.send(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+            chunk = ""
+        chunk += line + "\n"
+    if chunk:
+        await ctx.followup.send(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+
+class StagingView(discord.ui.View):
+    def __init__(self, owner, guild_id, origin, ship_size, use_bridges, rows):
+        super().__init__(timeout=600)
+        self.owner = owner
+        self.guild_id = guild_id
+        self.origin = origin
+        self.ship_size = ship_size
+        self.use_bridges = use_bridges
+        select = discord.ui.Select(placeholder="View full route", options=[
+            discord.SelectOption(label=row[0], value=row[0],
+                                 description=f"{row[2]} jumps" if row[2] is not None else "No route")
+            for row in rows
+        ])
+        select.callback = self.select_route
+        self.add_item(select)
+        self.select = select
+
+    async def select_route(self, interaction):
+        if interaction.user.id != self.owner or interaction.guild_id != self.guild_id:
+            await interaction.response.send_message("Run your own staging search.", ephemeral=True)
+            return
+        destination = self.select.values[0]
+        await interaction.response.defer(ephemeral=True)
+        try:
+            result = await sync_to_async(staging_detail)(
+                self.owner, self.guild_id, self.origin, destination, self.ship_size, self.use_bridges)
+        except Exception as exc:
+            logger.error("RouteFinder staging detail failed: %s", type(exc).__name__)
+            result = "Route unavailable. Please try again."
+        await send_private(interaction, result)
 
 
 class RouteFinderCog(commands.Cog):
@@ -53,6 +97,39 @@ class RouteFinderCog(commands.Cog):
             chunk += line + "\n"
         if chunk:
             await ctx.followup.send(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+
+    @routefinder.command(name="staging", description="Rank configured staging systems by jump distance")
+    async def staging(self, ctx: discord.ApplicationContext,
+                      origin: discord.Option(str, autocomplete=system_autocomplete),
+                      ship_size: discord.Option(str, choices=["small", "medium", "large", "xlarge"]) = "xlarge",
+                      use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True):
+        await ctx.defer(ephemeral=True)
+        try:
+            result = await sync_to_async(staging_routes)(ctx.author.id, ctx.guild_id, origin, ship_size, use_bridges)
+        except Exception as exc:
+            logger.error("RouteFinder staging failed: %s", type(exc).__name__)
+            result = "Staging search failed. Contact an administrator."
+        if isinstance(result, str):
+            await send_private(ctx, result)
+            return
+        origin, rows, notices = result
+        if not rows:
+            await send_private(ctx, "No valid staging destinations.")
+            return
+        for offset in range(0, len(rows), 10):
+            page = rows[offset:offset+10]
+            lines = [f"**Enemy staging from {origin}** ({offset+1}–{offset+len(page)} of {len(rows)})"]
+            for index, (system, label, jumps, gates, bridges, holes) in enumerate(page, offset+1):
+                label = discord.utils.escape_markdown(label)
+                detail = "No route" if jumps is None else f"**{jumps} jumps** · {gates}G/{bridges}B/{holes}W"
+                lines.append(f"{index}. **{system}** — {label}: {detail}")
+            lines.append("G = gates, B = Ansiblex, W = wormholes. Verify connections and access.")
+            if offset == 0:
+                lines.extend(notices)
+            await ctx.followup.send("\n".join(lines), ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+                view=StagingView(ctx.author.id, ctx.guild_id, origin, ship_size, use_bridges, page))
 
 
 def setup(bot):
