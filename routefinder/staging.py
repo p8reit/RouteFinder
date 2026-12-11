@@ -81,4 +81,4 @@ def staging_detail(discord_id, guild_id, origin, destination, ship_size, use_bri
     from .service import calculate
     if not any(r["system"] == destination for r in read_catalog()):
         return "This staging system has been removed. Run the staging command again."
-    return calculate(discord_id, guild_id, origin, destination, ship_size, True, use_bridges)
+    return calculate(discord_id, guild_id, origin, destination, ship_size, use_bridges=use_bridges)

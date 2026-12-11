@@ -39,7 +39,7 @@ class StagingView(discord.ui.View):
         self.origin = origin
         self.ship_size = ship_size
         self.use_bridges = use_bridges
-        select = discord.ui.Select(placeholder="View full route", options=[
+        select = discord.ui.Select(placeholder="View route", options=[
             discord.SelectOption(label=row[0], value=row[0],
                                  description=f"{row[2]} jumps" if row[2] is not None else "No route")
             for row in rows
