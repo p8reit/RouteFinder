@@ -43,13 +43,14 @@ async def send_private(ctx, result):
 
 
 class StagingView(discord.ui.View):
-    def __init__(self, owner, guild_id, origin, ship_size, use_bridges, rows):
+    def __init__(self, owner, guild_id, origin, ship_size, use_bridges, rows, motd=False):
         super().__init__(timeout=600)
         self.owner = owner
         self.guild_id = guild_id
         self.origin = origin
         self.ship_size = ship_size
         self.use_bridges = use_bridges
+        self.motd = motd
         select = discord.ui.Select(placeholder="View route", options=[
             discord.SelectOption(label=row[0], value=row[0],
                                  description=f"{row[2]} jumps" if row[2] is not None else "No route")
@@ -67,7 +68,7 @@ class StagingView(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         try:
             result = await sync_to_async(staging_detail)(
-                self.owner, self.guild_id, self.origin, destination, self.ship_size, self.use_bridges, include_motd=True)
+                self.owner, self.guild_id, self.origin, destination, self.ship_size, self.use_bridges, include_motd=self.motd)
         except Exception as exc:
             logger.error("RouteFinder staging detail failed: %s", type(exc).__name__)
             result = "Route unavailable. Please try again."
@@ -92,10 +93,11 @@ class RouteFinderCog(commands.Cog):
                     destination: discord.Option(str, autocomplete=system_autocomplete),
                     ship_size: discord.Option(str, choices=["small", "medium", "large", "xlarge"]) = "xlarge",
                     full_route: discord.Option(bool, description="Show every system along the route") = False,
-                    use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True):
+                    use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True,
+                    motd: discord.Option(bool, description="Include EVE MOTD and chat exports") = False):
         await ctx.defer(ephemeral=True)
         try:
-            result = await sync_to_async(calculate)(ctx.author.id, ctx.guild_id, origin, destination, ship_size, full_route, use_bridges, include_motd=True)
+            result = await sync_to_async(calculate)(ctx.author.id, ctx.guild_id, origin, destination, ship_size, full_route, use_bridges, include_motd=motd)
         except Exception as exc:
             logger.error("RouteFinder calculation failed: %s", type(exc).__name__)
             result = "RouteFinder could not calculate the route. Contact an administrator."
@@ -106,7 +108,8 @@ class RouteFinderCog(commands.Cog):
     async def staging(self, ctx: discord.ApplicationContext,
                       origin: discord.Option(str, autocomplete=system_autocomplete),
                       ship_size: discord.Option(str, choices=["small", "medium", "large", "xlarge"]) = "xlarge",
-                      use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True):
+                      use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True,
+                    motd: discord.Option(bool, description="Include EVE MOTD and chat exports") = False):
         await ctx.defer(ephemeral=True)
         try:
             result = await sync_to_async(staging_routes)(ctx.author.id, ctx.guild_id, origin, ship_size, use_bridges)
@@ -132,7 +135,7 @@ class RouteFinderCog(commands.Cog):
                 lines.extend(notices)
             await ctx.followup.send("\n".join(lines), ephemeral=True,
                 allowed_mentions=discord.AllowedMentions.none(),
-                view=StagingView(ctx.author.id, ctx.guild_id, origin, ship_size, use_bridges, page))
+                view=StagingView(ctx.author.id, ctx.guild_id, origin, ship_size, use_bridges, page, motd=motd))
 
 
 def setup(bot):
