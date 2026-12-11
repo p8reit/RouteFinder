@@ -4,6 +4,11 @@ from asgiref.sync import sync_to_async
 from django.conf import settings
 
 from routefinder.service import calculate
+from routefinder.systems import search_systems
+
+
+async def system_autocomplete(ctx: discord.AutocompleteContext):
+    return await sync_to_async(search_systems)(ctx.value or "")
 
 
 class RouteFinderCog(commands.Cog):
@@ -16,7 +21,9 @@ class RouteFinderCog(commands.Cog):
     )
 
     @routefinder.command(name="route", description="Compare gates and available wormhole routes")
-    async def route(self, ctx: discord.ApplicationContext, origin: str, destination: str,
+    async def route(self, ctx: discord.ApplicationContext,
+                    origin: discord.Option(str, autocomplete=system_autocomplete),
+                    destination: discord.Option(str, autocomplete=system_autocomplete),
                     ship_size: discord.Option(str, choices=["small", "medium", "large", "xlarge"]) = "xlarge"):
         await ctx.defer(ephemeral=True)
         try:
