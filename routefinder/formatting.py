@@ -1,0 +1,40 @@
+"""Render navigation instructions without changing route selection."""
+
+
+def route_lines(start, path, names, *, full_route=False):
+    def name(system):
+        return names.get(system, str(system))
+
+    def wormhole(edge):
+        origin, destination = name(edge.origin), name(edge.destination)
+        signature = edge.signature or "unknown (scan required)"
+        if origin in ("Thera", "Turnur"):
+            action = f"Exit {origin} to **{destination}**"
+        elif destination in ("Thera", "Turnur"):
+            action = f"Enter {destination} from **{origin}**"
+        else:
+            action = f"Wormhole: **{origin} → {destination}**"
+        source = "EVE Scout" if edge.source == "scout" else "Wanderer"
+        return f"{action} using `{signature}` [{source}]"
+
+    lines = [f"Start: **{start}**"]
+    if full_route:
+        for index, edge in enumerate(path, 1):
+            step = f"Gate to {name(edge.destination)}" if edge.source == "gate" else wormhole(edge)
+            lines.append(f"{index}. {step}")
+    else:
+        gates = 0
+        last = None
+        for edge in path:
+            if edge.source == "gate":
+                gates += 1
+                last = edge.destination
+                continue
+            if gates:
+                lines.append(f"Travel to **{name(last)}** ({gates} gate {'jump' if gates == 1 else 'jumps'})")
+                gates = 0
+            lines.append(wormhole(edge))
+        if gates:
+            lines.append(f"Travel to **{name(last)}** ({gates} gate {'jump' if gates == 1 else 'jumps'})")
+    lines.append("Destination reached." if path else "Already at destination.")
+    return lines

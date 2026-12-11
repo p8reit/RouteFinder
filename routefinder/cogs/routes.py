@@ -24,10 +24,11 @@ class RouteFinderCog(commands.Cog):
     async def route(self, ctx: discord.ApplicationContext,
                     origin: discord.Option(str, autocomplete=system_autocomplete),
                     destination: discord.Option(str, autocomplete=system_autocomplete),
-                    ship_size: discord.Option(str, choices=["small", "medium", "large", "xlarge"]) = "xlarge"):
+                    ship_size: discord.Option(str, choices=["small", "medium", "large", "xlarge"]) = "xlarge",
+                    full_route: discord.Option(bool, description="Show every system along the route") = False):
         await ctx.defer(ephemeral=True)
         try:
-            result = await sync_to_async(calculate)(ctx.author.id, ctx.guild_id, origin, destination, ship_size)
+            result = await sync_to_async(calculate)(ctx.author.id, ctx.guild_id, origin, destination, ship_size, full_route)
         except Exception:
             result = "RouteFinder could not calculate the route. Contact an administrator."
         # Keep all results private, including follow-up chunks.

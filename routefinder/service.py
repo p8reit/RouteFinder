@@ -5,6 +5,7 @@ from .engine import find_route, SIZES
 from .sde import load_gates
 from .evescout import load_signatures
 from .wanderer import load_connections
+from .formatting import route_lines
 
 
 def permitted_maps(configs, group_ids):
@@ -12,7 +13,7 @@ def permitted_maps(configs, group_ids):
             if set(config["group_ids"]).intersection(group_ids)]
 
 
-def calculate(discord_id, guild_id, origin, destination, ship_size):
+def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False):
     from django.conf import settings
     from allianceauth.services.modules.discord.models import DiscordUser
     from eve_sde.models import SolarSystem
@@ -72,10 +73,12 @@ def calculate(discord_id, guild_id, origin, destination, ship_size):
              f"Gates: {length(baseline)} | Public: {length(public)} | Authorized: {length(combined)}"]
     if combined is not None:
         names = dict(SolarSystem.objects.filter(id__in=[e.destination for e in combined]).values_list("id", "name"))
-        lines.append(start[1])
-        for index, edge in enumerate(combined, 1):
-            detail = "" if edge.source == "gate" else f" [{edge.source}: {edge.signature or 'unknown'}]"
-            lines.append(f"{index}. {names.get(edge.destination, edge.destination)}{detail}")
+        names[start[0]] = start[1]
+        if baseline is not None:
+            lines.append(f"Jumps saved: **{len(baseline) - len(combined)}**")
+        gate_count = sum(e.source == 'gate' for e in combined)
+        lines.append(f"{gate_count} gate jumps · {len(combined) - gate_count} wormhole jumps")
+        lines.extend(route_lines(start[1], combined, names, full_route=full_route))
         if any(e.source == "wanderer" for e in combined):
             notices.append("Private mapped connections have unconfirmed expiration. Scout before travel.")
     lines.extend(notices)
