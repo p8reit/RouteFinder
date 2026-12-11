@@ -16,6 +16,6 @@ def load_gates():
     from eve_sde.models import Stargate
 
     rows = Stargate.objects.values_list(
-        "solar_system_id", "destination__solar_system_id"
+        "solar_system_id", "destination_id"
     ).iterator(chunk_size=2000)
     return gate_edges(rows)
