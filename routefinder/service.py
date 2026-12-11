@@ -1,10 +1,11 @@
-"""Alliance Auth integration. Map access uses explicit local group allowlists."""
+"""Alliance Auth integration with optional managed Wanderer maps."""
 from datetime import datetime, timedelta, timezone
 
 from .engine import find_route, SIZES
 from .sde import load_gates
 from .evescout import load_signatures
-from .wanderer import load_connections
+from .wanderer import load_connections, resolve_map_id
+from .map_config import authorized_configs
 from .formatting import route_lines
 
 
@@ -25,8 +26,13 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
     account = DiscordUser.objects.select_related("user").filter(uid=discord_id, user__is_active=True).first()
     if account is None or not account.user.has_perm("discord.access_discord"):
         return "An active authorized Alliance Auth Discord account is required."
-    group_ids = set(account.user.groups.values_list("id", flat=True))
-    configs = permitted_maps(getattr(settings, "ROUTEFINDER_MAPS", []), group_ids)
+    user_id = account.user_id
+    notices = []
+    try:
+        configs = authorized_configs(account.user)
+    except Exception:
+        configs = []
+        notices.append("Private map discovery unavailable; using public routing.")
 
     def resolve(name):
         matches = list(SolarSystem.objects.filter(name__iexact=name.strip()).values_list("id", "name")[:2])
@@ -38,7 +44,6 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
 
     gates = load_gates()
     edges = list(gates)
-    notices = []
     try:
         edges.extend(load_signatures(now=datetime.now(timezone.utc)))
     except Exception:
@@ -46,7 +51,8 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
     allowed = set()
     for config in configs:
         try:
-            private, _ = load_connections(config["base_url"], config["map_id"], config["token"],
+            map_id = config.get("map_id") or resolve_map_id(config["base_url"], config["slug"], config["token"])
+            private, _ = load_connections(config["base_url"], map_id, config["token"],
                 now=datetime.now(timezone.utc),
                 max_age=timedelta(hours=config.get("max_age_hours", 4)))
             edges.extend(private)
@@ -58,8 +64,18 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
     account = DiscordUser.objects.select_related("user").filter(uid=discord_id, user__is_active=True).first()
     if account is None or not account.user.has_perm("discord.access_discord"):
         return "Authorization changed. Please try again."
-    if not group_ids.issubset(set(account.user.groups.values_list("id", flat=True))):
+    if account.user_id != user_id:
         return "Authorization changed. Please try again."
+    if configs:
+        try:
+            current = authorized_configs(account.user)
+            unchanged = all(c in current for c in configs)
+        except Exception:
+            unchanged = False
+        if not unchanged:
+            edges = [e for e in edges if e.source != "wanderer"]
+            allowed.clear()
+            notices.append("Private map authorization changed; using public routing.")
 
     now = datetime.now(timezone.utc)
     options = dict(now=now, ship_size=ship_size)

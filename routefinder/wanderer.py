@@ -102,3 +102,17 @@ def load_connections(base_url, map_id, token, *, now, max_age=MAX_AGE):
         with opener.open(request, timeout=15) as response:
             return json.load(response)["data"]
     return connection_edges(fetch("connections"), fetch("signatures"), map_id=map_id, now=now, max_age=max_age)
+
+
+def resolve_map_id(base_url, slug, token):
+    """Resolve a managed map slug to its API UUID without following redirects."""
+    from urllib.parse import quote
+
+    parts = urlsplit(base_url)
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment or parts.path not in ("", "/"):
+        raise ValueError("Expected HTTPS Wanderer origin")
+    request = Request(base_url.rstrip("/") + "/api/v1/maps/" + quote(slug, safe=""),
+                      headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+    with build_opener(NoRedirect()).open(request, timeout=15) as response:
+        data = json.load(response)["data"]
+    return str(UUID(data["id"]))
