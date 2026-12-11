@@ -1,0 +1,34 @@
+import discord
+from discord.ext import commands
+from asgiref.sync import sync_to_async
+
+from routefinder.service import calculate
+
+
+class Routes(commands.Cog):
+    def __init__(self, bot):
+        self.bot = bot
+
+    routefinder = discord.SlashCommandGroup("routefinder", "Plan EVE routes")
+
+    @routefinder.command(name="route", description="Compare gates and available wormhole routes")
+    async def route(self, ctx: discord.ApplicationContext, origin: str, destination: str,
+                    ship_size: discord.Option(str, choices=["small", "medium", "large", "xlarge"]) = "xlarge"):
+        await ctx.defer(ephemeral=True)
+        try:
+            result = await sync_to_async(calculate)(ctx.author.id, ctx.guild_id, origin, destination, ship_size)
+        except Exception:
+            result = "RouteFinder could not calculate the route. Contact an administrator."
+        # Keep all results private, including follow-up chunks.
+        chunk = ""
+        for line in result.splitlines():
+            if len(chunk) + len(line) + 1 > 1900:
+                await ctx.followup.send(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+                chunk = ""
+            chunk += line + "\n"
+        if chunk:
+            await ctx.followup.send(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+
+def setup(bot):
+    bot.add_cog(Routes(bot))
