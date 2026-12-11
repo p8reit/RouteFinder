@@ -7,6 +7,7 @@ from .evescout import load_signatures
 from .wanderer import load_connections, resolve_map_id, MAX_AGE
 from .map_config import authorized_configs
 from .formatting import route_lines
+from .motd import route_export, RouteOutput
 
 
 def permitted_maps(configs, group_ids):
@@ -14,12 +15,12 @@ def permitted_maps(configs, group_ids):
             if set(config["group_ids"]).intersection(group_ids)]
 
 
-def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False, use_bridges=True):
+def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False, use_bridges=True, *, include_motd=False):
     from django.db import close_old_connections
 
     close_old_connections()
     try:
-        return _calculate(discord_id, guild_id, origin, destination, ship_size, full_route, use_bridges)
+        return _calculate(discord_id, guild_id, origin, destination, ship_size, full_route, use_bridges, include_motd=include_motd)
     finally:
         close_old_connections()
 
@@ -92,7 +93,7 @@ def _snapshot(discord_id, guild_id, origin, ship_size):
     return start, gates, edges, allowed, notices
 
 
-def _calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False, use_bridges=True):
+def _calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False, use_bridges=True, *, include_motd=False):
     from eve_sde.models import SolarSystem
     snapshot = _snapshot(discord_id, guild_id, origin, ship_size)
     if isinstance(snapshot, str):
@@ -127,4 +128,9 @@ def _calculate(discord_id, guild_id, origin, destination, ship_size, full_route=
             notices.append("Private mapped connections have unconfirmed lifetime and mass. Scout before travel.")
     lines.extend(notices)
     lines.append("Zarzakh excluded. Ship categories are approximate; scout wormholes and check mass.")
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    if include_motd and combined is not None:
+        motd, plain = route_export(start[0], end[0], combined, names, now=now,
+                                   ship_size=ship_size, notices=notices, full_route=full_route)
+        return RouteOutput(text, motd, plain)
+    return text

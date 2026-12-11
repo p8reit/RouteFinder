@@ -77,8 +77,9 @@ def staging_routes(discord_id, guild_id, origin, ship_size, use_bridges=True):
         close_old_connections()
 
 
-def staging_detail(discord_id, guild_id, origin, destination, ship_size, use_bridges):
+def staging_detail(discord_id, guild_id, origin, destination, ship_size, use_bridges, *, include_motd=False):
     from .service import calculate
     if not any(r["system"] == destination for r in read_catalog()):
         return "This staging system has been removed. Run the staging command again."
-    return calculate(discord_id, guild_id, origin, destination, ship_size, use_bridges=use_bridges)
+    options = {"include_motd": True} if include_motd else {}
+    return calculate(discord_id, guild_id, origin, destination, ship_size, use_bridges=use_bridges, **options)

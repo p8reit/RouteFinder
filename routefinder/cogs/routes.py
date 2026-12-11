@@ -1,4 +1,5 @@
 import logging
+from io import BytesIO
 
 import discord
 from discord.ext import commands
@@ -6,6 +7,7 @@ from asgiref.sync import sync_to_async
 from django.conf import settings
 
 from routefinder.service import calculate
+from routefinder.motd import RouteOutput
 from routefinder.staging import staging_routes, staging_detail
 from routefinder.systems import search_systems, system_catalog
 
@@ -21,6 +23,8 @@ async def system_autocomplete(ctx: discord.AutocompleteContext):
 
 
 async def send_private(ctx, result):
+    export = result if isinstance(result, RouteOutput) else None
+    result = export.text if export else result
     chunk = ""
     for line in result.splitlines():
         if len(chunk) + len(line) + 1 > 1900:
@@ -29,6 +33,13 @@ async def send_private(ctx, result):
         chunk += line + "\n"
     if chunk:
         await ctx.followup.send(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    if export:
+        await ctx.followup.send(
+            "In-game route export: open the MOTD source file and copy into the fleet MOTD Source editor. "
+            "Plain text is available for chat. Share private routes only with authorized pilots.",
+            files=[discord.File(BytesIO(export.motd.encode("utf-8")), filename="routefinder-motd.txt"),
+                   discord.File(BytesIO(export.plain.encode("utf-8")), filename="routefinder-chat.txt")],
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
 class StagingView(discord.ui.View):
@@ -56,7 +67,7 @@ class StagingView(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         try:
             result = await sync_to_async(staging_detail)(
-                self.owner, self.guild_id, self.origin, destination, self.ship_size, self.use_bridges)
+                self.owner, self.guild_id, self.origin, destination, self.ship_size, self.use_bridges, include_motd=True)
         except Exception as exc:
             logger.error("RouteFinder staging detail failed: %s", type(exc).__name__)
             result = "Route unavailable. Please try again."
@@ -84,19 +95,11 @@ class RouteFinderCog(commands.Cog):
                     use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True):
         await ctx.defer(ephemeral=True)
         try:
-            result = await sync_to_async(calculate)(ctx.author.id, ctx.guild_id, origin, destination, ship_size, full_route, use_bridges)
+            result = await sync_to_async(calculate)(ctx.author.id, ctx.guild_id, origin, destination, ship_size, full_route, use_bridges, include_motd=True)
         except Exception as exc:
             logger.error("RouteFinder calculation failed: %s", type(exc).__name__)
             result = "RouteFinder could not calculate the route. Contact an administrator."
-        # Keep all results private, including follow-up chunks.
-        chunk = ""
-        for line in result.splitlines():
-            if len(chunk) + len(line) + 1 > 1900:
-                await ctx.followup.send(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
-                chunk = ""
-            chunk += line + "\n"
-        if chunk:
-            await ctx.followup.send(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        await send_private(ctx, result)
 
 
     @routefinder.command(name="staging", description="Rank configured staging systems by jump distance")
