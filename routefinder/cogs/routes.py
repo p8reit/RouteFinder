@@ -1,6 +1,7 @@
 import discord
 from discord.ext import commands
 from asgiref.sync import sync_to_async
+from django.conf import settings
 
 from routefinder.service import calculate
 
@@ -9,7 +10,10 @@ class Routes(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    routefinder = discord.SlashCommandGroup("routefinder", "Plan EVE routes")
+    routefinder = discord.SlashCommandGroup(
+        "routefinder", "Plan EVE routes",
+        guild_ids=[int(settings.DISCORD_GUILD_ID)],
+    )
 
     @routefinder.command(name="route", description="Compare gates and available wormhole routes")
     async def route(self, ctx: discord.ApplicationContext, origin: str, destination: str,
