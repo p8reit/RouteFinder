@@ -25,8 +25,10 @@ def timestamp(value):
     return result
 
 
-def connection_edges(connections, signatures, *, map_id, now):
+def connection_edges(connections, signatures, *, map_id, now, max_age=MAX_AGE):
     """Return eligible directed edges and rejection counts, not actual expiry estimates."""
+    if not isinstance(max_age, timedelta) or not timedelta(0) < max_age <= timedelta(hours=12):
+        raise ValueError("Map age limit must be positive and at most 12 hours")
     if not map_id:
         raise ValueError("Map ID required")
     if not isinstance(connections, list) or not isinstance(signatures, list):
@@ -60,7 +62,7 @@ def connection_edges(connections, signatures, *, map_id, now):
                 continue
             size = SIZE[c["ship_size_type"]]
             created, updated = timestamp(c["inserted_at"]), timestamp(c["updated_at"])
-            cutoff = min(created, updated) + MAX_AGE
+            cutoff = min(created, updated) + max_age
             if not created <= updated <= now < cutoff:
                 skipped["stale_or_future"] += 1
                 continue
@@ -87,7 +89,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def load_connections(base_url, map_id, token, *, now):
+def load_connections(base_url, map_id, token, *, now, max_age=MAX_AGE):
     """HTTPS only; no credential forwarding across redirects."""
     parts = urlsplit(base_url)
     if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment or parts.path not in ("", "/"):
@@ -99,4 +101,4 @@ def load_connections(base_url, map_id, token, *, now):
                           headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
         with opener.open(request, timeout=15) as response:
             return json.load(response)["data"]
-    return connection_edges(fetch("connections"), fetch("signatures"), map_id=map_id, now=now)
+    return connection_edges(fetch("connections"), fetch("signatures"), map_id=map_id, now=now, max_age=max_age)
