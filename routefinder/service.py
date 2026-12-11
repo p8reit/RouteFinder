@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from .engine import find_route, SIZES
 from .sde import load_gates
 from .evescout import load_signatures
-from .wanderer import load_connections, resolve_map_id
+from .wanderer import load_connections, resolve_map_id, MAX_AGE
 from .map_config import authorized_configs
 from .formatting import route_lines
 
@@ -54,7 +54,7 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
             map_id = config.get("map_id") or resolve_map_id(config["base_url"], config["slug"], config["token"])
             private, _ = load_connections(config["base_url"], map_id, config["token"],
                 now=datetime.now(timezone.utc),
-                max_age=timedelta(hours=config.get("max_age_hours", 4)))
+                max_age=timedelta(hours=config.get("max_age_hours", MAX_AGE.total_seconds() / 3600)))
             edges.extend(private)
             allowed.update(e.map_id for e in private)
         except Exception:
@@ -96,7 +96,7 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
         lines.append(f"{gate_count} gate jumps · {len(combined) - gate_count} wormhole jumps")
         lines.extend(route_lines(start[1], combined, names, full_route=full_route))
         if any(e.source == "wanderer" for e in combined):
-            notices.append("Private mapped connections have unconfirmed expiration. Scout before travel.")
+            notices.append("Private mapped connections have unconfirmed lifetime and mass. Scout before travel.")
     lines.extend(notices)
     lines.append("Zarzakh excluded. Ship categories are approximate; scout wormholes and check mass.")
     return "\n".join(lines)

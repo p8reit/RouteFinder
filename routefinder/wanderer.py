@@ -14,7 +14,7 @@ from .engine import Edge
 # Conservative mapping: medium/large Scout holes share Wanderer code 1.
 SIZE = {0: "small", 1: "medium", 2: "xlarge", 3: "xlarge", 4: "capital"}
 LONG_LIFE = {4, 5, 6}
-MAX_AGE = timedelta(hours=4)
+MAX_AGE = timedelta(hours=12)
 SIG = re.compile(r"[A-Z]{3}-[0-9]{3}")
 
 
@@ -62,7 +62,7 @@ def connection_edges(connections, signatures, *, map_id, now, max_age=MAX_AGE):
                 continue
             size = SIZE[c["ship_size_type"]]
             created, updated = timestamp(c["inserted_at"]), timestamp(c["updated_at"])
-            cutoff = min(created, updated) + max_age
+            cutoff = created + min(max_age, timedelta(hours={4: 16, 5: 24, 6: 48}[c['time_status']]))
             if not created <= updated <= now < cutoff:
                 skipped["stale_or_future"] += 1
                 continue
@@ -74,11 +74,9 @@ def connection_edges(connections, signatures, *, map_id, now, max_age=MAX_AGE):
                 continue
             for origin, destination in ((a,b), (b,a)):
                 names = linked[origin,destination]
-                if len(names) != 1:
-                    skipped["missing_or_ambiguous_signature_direction"] += 1
-                    continue
+                signature = next(iter(names)) if len(names) == 1 else None
                 edges.append(Edge(origin, destination, "wanderer", map_id, size,
-                                  signature=next(iter(names)), usable_until=cutoff))
+                                  signature=signature, usable_until=cutoff))
         except (KeyError, ValueError, TypeError, AttributeError):
             skipped["invalid_record"] += 1
     return edges, skipped

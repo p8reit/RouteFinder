@@ -7,7 +7,7 @@ def route_lines(start, path, names, *, full_route=False):
 
     def wormhole(edge):
         origin, destination = name(edge.origin), name(edge.destination)
-        signature = edge.signature or "unknown (scan required)"
+        signature = edge.signature
         if origin in ("Thera", "Turnur"):
             action = f"Exit {origin} to **{destination}**"
         elif destination in ("Thera", "Turnur"):
@@ -15,7 +15,8 @@ def route_lines(start, path, names, *, full_route=False):
         else:
             action = f"Wormhole: **{origin} → {destination}**"
         source = "EVE Scout" if edge.source == "scout" else "Wanderer"
-        return f"{action} using `{signature}` [{source}]"
+        detail = f"using `{signature}`" if signature else "— signature unconfirmed; scan required"
+        return f"{action} {detail} [{source}]"
 
     lines = [f"Start: **{start}**"]
     if full_route:
