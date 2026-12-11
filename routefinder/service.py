@@ -15,6 +15,17 @@ def permitted_maps(configs, group_ids):
 
 
 def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False, use_bridges=True):
+    from django.db import close_old_connections
+
+    close_old_connections()
+    try:
+        return _calculate(discord_id, guild_id, origin, destination, ship_size, full_route, use_bridges)
+    finally:
+        close_old_connections()
+
+
+def _calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False, use_bridges=True):
+    from django.db import close_old_connections
     from django.conf import settings
     from allianceauth.services.modules.discord.models import DiscordUser
     from eve_sde.models import SolarSystem
@@ -61,6 +72,7 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
             notices.append("An authorized map is unavailable; results are incomplete.")
 
     # Recheck account and group authorization after network requests.
+    close_old_connections()
     account = DiscordUser.objects.select_related("user").filter(uid=discord_id, user__is_active=True).first()
     if account is None or not account.user.has_perm("discord.access_discord"):
         return "Authorization changed. Please try again."

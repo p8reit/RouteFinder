@@ -1,4 +1,5 @@
 """Public SDE solar system autocomplete."""
+from functools import lru_cache
 
 
 def matching_names(names, query):
@@ -12,10 +13,20 @@ def matching_names(names, query):
     ))[:25]
 
 
-def search_systems(query):
+@lru_cache(maxsize=1)
+def system_catalog():
+    from django.db import close_old_connections
     from eve_sde.models import SolarSystem
 
-    names = SolarSystem.objects.filter(
-        name__icontains=query.strip()
-    ).values_list("name", flat=True)
-    return matching_names(names, query)
+    close_old_connections()
+    try:
+        names = tuple(SolarSystem.objects.values_list("name", flat=True))
+        if not names:
+            raise RuntimeError("Solar system catalog is empty")
+        return names
+    finally:
+        close_old_connections()
+
+
+def search_systems(query):
+    return matching_names(system_catalog(), query)

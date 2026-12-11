@@ -16,3 +16,10 @@ class SystemAutocompleteTests(unittest.TestCase):
     def test_no_matches_and_duplicates(self):
         self.assertEqual(matching_names(["Jita"], "Amarr"), [])
         self.assertEqual(matching_names(["Jita", "Jita"], "jit"), ["Jita"])
+
+    def test_search_uses_catalog(self):
+        from unittest.mock import patch
+        from routefinder.systems import search_systems
+        with patch("routefinder.systems.system_catalog", return_value=("Jita", "Amarr", "C-N4OD")):
+            self.assertEqual(search_systems("c-n"), ["C-N4OD"])
+            self.assertEqual(search_systems("jita"), ["Jita"])

@@ -1,19 +1,30 @@
+import logging
+
 import discord
 from discord.ext import commands
 from asgiref.sync import sync_to_async
 from django.conf import settings
 
 from routefinder.service import calculate
-from routefinder.systems import search_systems
+from routefinder.systems import search_systems, system_catalog
+
+logger = logging.getLogger(__name__)
 
 
 async def system_autocomplete(ctx: discord.AutocompleteContext):
-    return await sync_to_async(search_systems)(ctx.value or "")
+    try:
+        return search_systems(ctx.value or "")
+    except Exception as exc:
+        logger.error("RouteFinder autocomplete failed: %s", type(exc).__name__)
+        return []
 
 
 class RouteFinderCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        # AuthBot loads extensions synchronously before connecting to Discord.
+        names = system_catalog()
+        logger.info("RouteFinder cached %d solar systems", len(names))
 
     routefinder = discord.SlashCommandGroup(
         "routefinder", "Plan EVE routes",
@@ -30,7 +41,8 @@ class RouteFinderCog(commands.Cog):
         await ctx.defer(ephemeral=True)
         try:
             result = await sync_to_async(calculate)(ctx.author.id, ctx.guild_id, origin, destination, ship_size, full_route, use_bridges)
-        except Exception:
+        except Exception as exc:
+            logger.error("RouteFinder calculation failed: %s", type(exc).__name__)
             result = "RouteFinder could not calculate the route. Contact an administrator."
         # Keep all results private, including follow-up chunks.
         chunk = ""
