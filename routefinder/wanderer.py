@@ -54,6 +54,17 @@ def connection_edges(connections, signatures, *, map_id, now, max_age=MAX_AGE):
             if c["map_id"] != map_id:
                 skipped["map_mismatch"] += 1
                 continue
+            if c["type"] == 2:
+                a, b = c["solar_system_source"], c["solar_system_target"]
+                if type(a) is not int or type(b) is not int or min(a, b) <= 0 or a == b:
+                    raise ValueError("Invalid bridge systems")
+                # Map links describe a pair, not confirmed live structure access.
+                # Retain both directions as candidates; pilots must verify transit.
+                for origin, destination in ((a, b), (b, a)):
+                    edge = Edge(origin, destination, "bridge", map_id, "xlarge")
+                    if edge not in edges:
+                        edges.append(edge)
+                continue
             if c["type"] != 0:
                 skipped["not_wormhole"] += 1
                 continue

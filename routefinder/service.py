@@ -14,7 +14,7 @@ def permitted_maps(configs, group_ids):
             if set(config["group_ids"]).intersection(group_ids)]
 
 
-def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False):
+def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=False, use_bridges=True):
     from django.conf import settings
     from allianceauth.services.modules.discord.models import DiscordUser
     from eve_sde.models import SolarSystem
@@ -73,7 +73,7 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
         except Exception:
             unchanged = False
         if not unchanged:
-            edges = [e for e in edges if e.source != "wanderer"]
+            edges = [e for e in edges if e.source not in ("wanderer", "bridge")]
             allowed.clear()
             notices.append("Private map authorization changed; using public routing.")
 
@@ -82,7 +82,7 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
     baseline = find_route(gates, start[0], end[0], gates_only=True, **options)
     public = find_route(edges, start[0], end[0], **options)
     combined = find_route(edges, start[0], end[0], allowed_maps=allowed,
-                          allow_mapped_lifetime=True, **options)
+                          allow_mapped_lifetime=True, use_bridges=use_bridges, **options)
     def length(path):
         return "No route" if path is None else str(len(path)) + " jumps"
     lines = [f"**{start[1]} → {end[1]}** ({ship_size})",
@@ -93,7 +93,10 @@ def calculate(discord_id, guild_id, origin, destination, ship_size, full_route=F
         if baseline is not None:
             lines.append(f"Jumps saved: **{len(baseline) - len(combined)}**")
         gate_count = sum(e.source == 'gate' for e in combined)
-        lines.append(f"{gate_count} gate jumps · {len(combined) - gate_count} wormhole jumps")
+        bridge_count = sum(e.source == "bridge" for e in combined)
+        lines.append(f"{gate_count} gate jumps · {bridge_count} Ansiblex jumps · {len(combined) - gate_count - bridge_count} wormhole jumps")
+        if bridge_count:
+            notices.append("Mapped Ansiblex links assume both directions are usable. Verify structure availability, ship mass and transit permissions.")
         lines.extend(route_lines(start[1], combined, names, full_route=full_route))
         if any(e.source == "wanderer" for e in combined):
             notices.append("Private mapped connections have unconfirmed lifetime and mass. Scout before travel.")

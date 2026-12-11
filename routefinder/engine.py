@@ -17,7 +17,7 @@ class Edge:
     usable_until: datetime | None = None
 
 
-def find_route(edges, origin, destination, *, now, ship_size='xlarge', allowed_maps=(), gates_only=False, allow_mapped_lifetime=False):
+def find_route(edges, origin, destination, *, now, ship_size='xlarge', allowed_maps=(), gates_only=False, allow_mapped_lifetime=False, use_bridges=False):
     """Shortest hop path; private edges require explicit map authorization."""
     size = SIZES[ship_size]
     if ZARZAKH in (origin, destination):
@@ -26,11 +26,14 @@ def find_route(edges, origin, destination, *, now, ship_size='xlarge', allowed_m
     for edge in edges:
         if ZARZAKH in (edge.origin, edge.destination):
             continue
-        if edge.source == 'wanderer' and (not edge.map_id or edge.map_id not in allowed_maps):
+        if edge.source in ('wanderer', 'bridge') and (not edge.map_id or edge.map_id not in allowed_maps):
             continue
-        if edge.source not in ('gate', 'scout', 'wanderer'):
+        if edge.source not in ('gate', 'scout', 'wanderer', 'bridge'):
             continue
-        if edge.source != 'gate':
+        if edge.source == 'bridge':
+            if gates_only or not use_bridges or SIZES.get(edge.max_size, 0) < size:
+                continue
+        elif edge.source != 'gate':
             if gates_only or SIZES.get(edge.max_size, 0) < size:
                 continue
             if edge.expires_at is not None:

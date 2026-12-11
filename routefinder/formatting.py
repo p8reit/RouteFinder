@@ -5,8 +5,10 @@ def route_lines(start, path, names, *, full_route=False):
     def name(system):
         return names.get(system, str(system))
 
-    def wormhole(edge):
+    def transition(edge):
         origin, destination = name(edge.origin), name(edge.destination)
+        if edge.source == "bridge":
+            return f"Ansiblex: **{origin} → {destination}** [Wanderer; verify access]"
         signature = edge.signature
         if origin in ("Thera", "Turnur"):
             action = f"Exit {origin} to **{destination}**"
@@ -21,7 +23,7 @@ def route_lines(start, path, names, *, full_route=False):
     lines = [f"Start: **{start}**"]
     if full_route:
         for index, edge in enumerate(path, 1):
-            step = f"Gate to {name(edge.destination)}" if edge.source == "gate" else wormhole(edge)
+            step = f"Gate to {name(edge.destination)}" if edge.source == "gate" else transition(edge)
             lines.append(f"{index}. {step}")
     else:
         gates = 0
@@ -34,7 +36,7 @@ def route_lines(start, path, names, *, full_route=False):
             if gates:
                 lines.append(f"Travel to **{name(last)}** ({gates} gate {'jump' if gates == 1 else 'jumps'})")
                 gates = 0
-            lines.append(wormhole(edge))
+            lines.append(transition(edge))
         if gates:
             lines.append(f"Travel to **{name(last)}** ({gates} gate {'jump' if gates == 1 else 'jumps'})")
     lines.append("Destination reached." if path else "Already at destination.")
