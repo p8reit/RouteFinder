@@ -14,9 +14,10 @@ class Edge:
     max_size: str | None = None
     expires_at: datetime | None = None
     signature: str | None = None
+    usable_until: datetime | None = None
 
 
-def find_route(edges, origin, destination, *, now, ship_size='xlarge', allowed_maps=(), gates_only=False):
+def find_route(edges, origin, destination, *, now, ship_size='xlarge', allowed_maps=(), gates_only=False, allow_mapped_lifetime=False):
     """Shortest hop path; private edges require explicit map authorization."""
     size = SIZES[ship_size]
     if ZARZAKH in (origin, destination):
@@ -32,7 +33,13 @@ def find_route(edges, origin, destination, *, now, ship_size='xlarge', allowed_m
         if edge.source != 'gate':
             if gates_only or SIZES.get(edge.max_size, 0) < size:
                 continue
-            if edge.expires_at is None or edge.expires_at <= now:
+            if edge.expires_at is not None:
+                if edge.expires_at <= now:
+                    continue
+            elif not (edge.source == 'wanderer' and allow_mapped_lifetime
+                      and edge.usable_until is not None and edge.usable_until > now):
+                continue
+            if edge.usable_until is not None and edge.usable_until <= now:
                 continue
         graph[edge.origin].append(edge)
     queue = deque([origin])
