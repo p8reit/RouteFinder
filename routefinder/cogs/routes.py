@@ -6,7 +6,7 @@ from django.conf import settings
 from routefinder.service import calculate
 
 
-class Routes(commands.Cog):
+class RouteFinderCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
@@ -35,4 +35,4 @@ class Routes(commands.Cog):
 
 
 def setup(bot):
-    bot.add_cog(Routes(bot))
+    bot.add_cog(RouteFinderCog(bot))
