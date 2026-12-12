@@ -2,11 +2,12 @@ import logging
 from io import BytesIO
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 from asgiref.sync import sync_to_async
 from django.conf import settings
 
 from routefinder.access import authorize
+from routefinder.home import monitor_home
 from routefinder.service import calculate
 from routefinder.motd import RouteOutput
 from routefinder.staging import staging_routes, staging_detail
@@ -98,6 +99,22 @@ class RouteFinderCog(commands.Cog):
         names = system_catalog()
         logger.info("RouteFinder cached %d solar systems", len(names))
 
+    @commands.Cog.listener()
+    async def on_ready(self):
+        if getattr(settings, "ROUTEFINDER_HOME_ALERTS", None) and not self.watch_home.is_running():
+            self.watch_home.start()
+
+    def cog_unload(self):
+        self.watch_home.cancel()
+
+    @tasks.loop(minutes=2)
+    async def watch_home(self):
+        try:
+            await self.bot.wait_until_ready()
+            await monitor_home(self.bot)
+        except Exception as exc:
+            logger.error("RouteFinder home monitor failed (%s), retrying next poll", type(exc).__name__)
+
     routefinder = discord.SlashCommandGroup(
         "routefinder", "Plan EVE routes",
         guild_ids=[int(settings.DISCORD_GUILD_ID)],
@@ -128,6 +145,19 @@ class RouteFinderCog(commands.Cog):
                     full_route: discord.Option(bool, description="Show every system, route comparisons and source details") = False,
                     use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True,
                     motd: discord.Option(bool, description="Include EVE MOTD and chat exports") = False):
+        await self.send_route(ctx, origin, destination, ship_size, full_route, use_bridges, motd)
+
+    @routefinder.command(name="brothel", description="Find your way home to the Brothel")
+    async def brothel(self, ctx: discord.ApplicationContext,
+                      origin: discord.Option(str, autocomplete=system_autocomplete),
+                      ship_size: discord.Option(str, choices=["small", "medium", "large", "xlarge"]) = "xlarge"):
+        home = getattr(settings, "ROUTEFINDER_HOME", "")
+        if not home:
+            await ctx.respond("The home system is not configured.", ephemeral=True)
+            return
+        await self.send_route(ctx, origin, home, ship_size, False, True, False)
+
+    async def send_route(self, ctx, origin, destination, ship_size, full_route, use_bridges, motd):
         await ctx.defer(ephemeral=True)
         if not await check_access(ctx, ctx.author, "route"):
             return

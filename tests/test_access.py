@@ -109,11 +109,31 @@ class AccessTests(unittest.TestCase):
             options = {cmd["name"]: cmd["options"] for cmd in group.to_dict()["options"]}
             self.assertEqual(options["access"][1]["type"], discord.SlashCommandOptionType.role.value)
             self.assertEqual(options["stats"][0]["max_value"], 365)
+            self.assertTrue(options["brothel"][0]["required"])
+            self.assertTrue(options["brothel"][0]["autocomplete"])
+            self.assertEqual([o["name"] for o in options["brothel"]], ["origin", "ship_size"])
+        asyncio.run(run())
+
+    @override_settings(ROUTEFINDER_HOME="Home")
+    def test_brothel_uses_pilot_access_and_user_origin(self):
+        async def run():
+            ctx = Mock(guild_id=123, author=Mock(id=42, roles=[]), defer=AsyncMock())
+            ctx.followup.send = AsyncMock()
+            with patch("routefinder.cogs.routes.system_catalog", return_value=["A"]):
+                cog = RouteFinderCog(Mock())
+            with patch("routefinder.cogs.routes.authorize", side_effect=[DENIED, None]) as auth, \
+                    patch("routefinder.cogs.routes.calculate", return_value="Test route") as calc:
+                for _ in range(2):
+                    await RouteFinderCog.brothel.callback(cog, ctx, "Somewhere", "medium")
+                auth.assert_called_with(123, 42, [], "route")
+                calc.assert_called_once_with(42, 123, "Somewhere", "Home", "medium",
+                                             False, True, include_motd=False)
+                self.assertTrue(ctx.followup.send.await_args.kwargs["ephemeral"])
         asyncio.run(run())
 
     def test_commands_and_private_denial(self):
         self.assertEqual({cmd.name for cmd in RouteFinderCog.routefinder.subcommands},
-                         {"route", "staging", "stats", "access"})
+                         {"route", "staging", "stats", "access", "brothel"})
         async def run():
             ctx = Mock(guild_id=123)
             ctx.followup.send = AsyncMock()

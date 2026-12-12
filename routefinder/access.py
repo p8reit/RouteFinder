@@ -76,7 +76,7 @@ def authorize(guild_id, discord_id, role_ids, action, *, role_id=None, days=30, 
             return "Select a server role other than @everyone."
         if action == "grant":
             RouteRole.objects.get_or_create(guild_id=guild_id, role_id=role_id)
-            return f"<@&{role_id}> can use RouteFinder route and staging."
+            return f"<@&{role_id}> can use RouteFinder route, brothel and staging."
         if action == "revoke":
             roles.filter(role_id=role_id).delete()
             return f"Removed the RouteFinder grant for <@&{role_id}>."
