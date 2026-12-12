@@ -105,29 +105,43 @@ def _calculate(discord_id, guild_id, origin, destination, ship_size, full_route=
     end = matches[0]
     now = datetime.now(timezone.utc)
     options = dict(now=now, ship_size=ship_size)
-    baseline = find_route(gates, start[0], end[0], gates_only=True, **options)
-    public = find_route(edges, start[0], end[0], **options)
     combined = find_route(edges, start[0], end[0], allowed_maps=allowed,
                           allow_mapped_lifetime=True, use_bridges=use_bridges, **options)
-    def length(path):
-        return "No route" if path is None else str(len(path)) + " jumps"
-    lines = [f"**{start[1]} → {end[1]}** ({ship_size})",
-             f"Gates: {length(baseline)} | Public: {length(public)} | Authorized: {length(combined)}"]
+    lines = []
+    if full_route:
+        baseline = find_route(gates, start[0], end[0], gates_only=True, **options)
+        public = find_route(edges, start[0], end[0], **options)
+        def length(path):
+            return "No route" if path is None else str(len(path)) + " jumps"
+        lines = [f"**{start[1]} → {end[1]}** ({ship_size})",
+                 f"Gates: {length(baseline)} | Public: {length(public)} | Authorized: {length(combined)}"]
+    elif combined is None:
+        lines.append(f"**{start[1]} → {end[1]}** · No route ({ship_size}, Zarzakh excluded)")
+
     if combined is not None:
         names = dict(SolarSystem.objects.filter(id__in=[e.destination for e in combined]).values_list("id", "name"))
         names[start[0]] = start[1]
-        if baseline is not None:
-            lines.append(f"Jumps saved: **{len(baseline) - len(combined)}**")
-        gate_count = sum(e.source == 'gate' for e in combined)
-        bridge_count = sum(e.source == "bridge" for e in combined)
-        lines.append(f"{gate_count} gate jumps · {bridge_count} Ansiblex jumps · {len(combined) - gate_count - bridge_count} wormhole jumps")
-        if bridge_count:
-            notices.append("Mapped Ansiblex links assume both directions are usable. Verify structure availability, ship mass and transit permissions.")
+        if full_route:
+            if baseline is not None:
+                lines.append(f"Jumps saved: **{len(baseline) - len(combined)}**")
+            gate_count = sum(e.source == 'gate' for e in combined)
+            bridge_count = sum(e.source == "bridge" for e in combined)
+            lines.append(f"{gate_count} gate jumps · {bridge_count} Ansiblex jumps · {len(combined) - gate_count - bridge_count} wormhole jumps")
+            if bridge_count:
+                notices.append("Mapped Ansiblex links assume both directions are usable. Verify structure availability, ship mass and transit permissions.")
         lines.extend(route_lines(start[1], combined, names, full_route=full_route))
-        if any(e.source == "wanderer" for e in combined):
-            notices.append("Private mapped connections have unconfirmed lifetime and mass. Scout before travel.")
-    lines.extend(notices)
-    lines.append("Zarzakh excluded. Ship categories are approximate; scout wormholes and check mass.")
+        sources = {e.source for e in combined}
+        if full_route:
+            if "wanderer" in sources:
+                notices.append("Private mapped connections have unconfirmed lifetime and mass. Scout before travel.")
+        else:
+            if "bridge" in sources:
+                lines.append("Verify Ansiblex direction, availability, access and mass.")
+            if sources & {"scout", "wanderer"}:
+                lines.append(f"Scout first · Verify WH lifetime, mass and size ({ship_size}).")
+    lines.extend(notices if full_route else dict.fromkeys(notices))
+    if full_route:
+        lines.append("Zarzakh excluded. Ship categories are approximate; scout wormholes and check mass.")
     text = "\n".join(lines)
     if include_motd and combined is not None:
         motd, plain = route_export(start[0], end[0], combined, names, now=now,

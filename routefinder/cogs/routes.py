@@ -87,12 +87,12 @@ class RouteFinderCog(commands.Cog):
         guild_ids=[int(settings.DISCORD_GUILD_ID)],
     )
 
-    @routefinder.command(name="route", description="Compare gates and available wormhole routes")
+    @routefinder.command(name="route", description="Find a route using gates, wormholes and optional Ansiblex links")
     async def route(self, ctx: discord.ApplicationContext,
                     origin: discord.Option(str, autocomplete=system_autocomplete),
                     destination: discord.Option(str, autocomplete=system_autocomplete),
                     ship_size: discord.Option(str, choices=["small", "medium", "large", "xlarge"]) = "xlarge",
-                    full_route: discord.Option(bool, description="Show every system along the route") = False,
+                    full_route: discord.Option(bool, description="Show every system, route comparisons and source details") = False,
                     use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True,
                     motd: discord.Option(bool, description="Include EVE MOTD and chat exports") = False):
         await ctx.defer(ephemeral=True)

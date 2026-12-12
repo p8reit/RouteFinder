@@ -20,24 +20,36 @@ def route_lines(start, path, names, *, full_route=False):
         detail = f"using `{signature}`" if signature else "— signature unconfirmed; scan required"
         return f"{action} {detail} [{source}]"
 
-    lines = [f"Start: **{start}**"]
-    if full_route:
-        for index, edge in enumerate(path, 1):
-            step = f"Gate to {name(edge.destination)}" if edge.source == "gate" else transition(edge)
-            lines.append(f"{index}. {step}")
-    else:
+    if not full_route:
+        if not path:
+            return [f"**{start}** · Already at destination."]
+        total = len(path)
+        title = f"**{start} → {name(path[-1].destination)}** · {total}"
+        if all(e.source == "gate" for e in path):
+            return [f"{title} gate {'jump' if total == 1 else 'jumps'}"]
+
+        lines = [f"{title} {'jump' if total == 1 else 'jumps'}"]
         gates = 0
-        last = None
         for edge in path:
             if edge.source == "gate":
                 gates += 1
-                last = edge.destination
                 continue
             if gates:
-                lines.append(f"Travel to **{name(last)}** ({gates} gate {'jump' if gates == 1 else 'jumps'})")
+                lines.append(f"{gates} {'gate' if gates == 1 else 'gates'} → **{name(edge.origin)}**")
                 gates = 0
-            lines.append(transition(edge))
+            if edge.source == "bridge":
+                label = "Ansiblex"
+            else:
+                sig = f"`{edge.signature}`" if edge.signature else "scan required"
+                label = f"WH {sig}"
+            lines.append(f"{label} → **{name(edge.destination)}**")
         if gates:
-            lines.append(f"Travel to **{name(last)}** ({gates} gate {'jump' if gates == 1 else 'jumps'})")
+            lines.append(f"{gates} {'gate' if gates == 1 else 'gates'} → **{name(path[-1].destination)}**")
+        return lines
+
+    lines = [f"Start: **{start}**"]
+    for index, edge in enumerate(path, 1):
+        step = f"Gate to {name(edge.destination)}" if edge.source == "gate" else transition(edge)
+        lines.append(f"{index}. {step}")
     lines.append("Destination reached." if path else "Already at destination.")
     return lines

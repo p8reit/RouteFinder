@@ -34,8 +34,9 @@ class BridgeTests(unittest.TestCase):
 
     def test_bridge_instructions(self):
         edge = Edge(1,3,"bridge","map","xlarge")
-        for full in (False,True):
-            result = route_lines("A",[edge],{1:"A",3:"B"},full_route=full)
-            self.assertIn("Ansiblex: **A → B**",result[1])
-            self.assertIn("verify access",result[1])
-            self.assertNotIn("scan required",result[1])
+        self.assertEqual(route_lines("A", [edge], {1:"A",3:"B"}),
+                         ["**A → B** · 1 jump", "Ansiblex → **B**"])
+        result = route_lines("A", [edge], {1:"A",3:"B"}, full_route=True)
+        self.assertIn("Ansiblex: **A → B**", result[1])
+        self.assertIn("verify access", result[1])
+        self.assertNotIn("scan required", result[1])
