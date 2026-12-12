@@ -6,6 +6,7 @@ from discord.ext import commands
 from asgiref.sync import sync_to_async
 from django.conf import settings
 
+from routefinder.access import authorize
 from routefinder.service import calculate
 from routefinder.motd import RouteOutput
 from routefinder.staging import staging_routes, staging_detail
@@ -42,6 +43,19 @@ async def send_private(ctx, result):
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
+async def check_access(ctx, member, action, **options):
+    try:
+        reply = await sync_to_async(authorize)(
+            ctx.guild_id, member.id, [role.id for role in member.roles], action, **options)
+    except Exception as exc:
+        logger.error("RouteFinder access check failed: %s", type(exc).__name__)
+        reply = "RouteFinder access unavailable. Contact an administrator."
+    if reply is not None:
+        await send_private(ctx, reply)
+        return False
+    return True
+
+
 class StagingView(discord.ui.View):
     def __init__(self, owner, guild_id, origin, ship_size, use_bridges, rows, motd=False):
         super().__init__(timeout=600)
@@ -65,7 +79,9 @@ class StagingView(discord.ui.View):
             await interaction.response.send_message("Run your own staging search.", ephemeral=True)
             return
         destination = self.select.values[0]
-        await interaction.response.defer(ephemeral=True)
+        await interaction.response.defer(ephemeral=True, invisible=False)
+        if not await check_access(interaction, interaction.user, "selection"):
+            return
         try:
             result = await sync_to_async(staging_detail)(
                 self.owner, self.guild_id, self.origin, destination, self.ship_size, self.use_bridges, include_motd=self.motd)
@@ -87,6 +103,23 @@ class RouteFinderCog(commands.Cog):
         guild_ids=[int(settings.DISCORD_GUILD_ID)],
     )
 
+    @routefinder.command(name="stats", description="Command only: private RouteFinder usage by pilot")
+    async def stats(self, ctx: discord.ApplicationContext,
+                    days: discord.Option(int, description="UTC days including today (default 30)", min_value=1, max_value=365) = 30,
+                    page: discord.Option(int, description="Page of 20 users", min_value=1) = 1):
+        await ctx.defer(ephemeral=True)
+        await check_access(ctx, ctx.author, "stats", days=days, page=page)
+
+    @routefinder.command(name="access", description="Command only: manage Discord roles for route and staging")
+    async def access(self, ctx: discord.ApplicationContext,
+                     action: discord.Option(str, description="Manage routing access", choices=["grant", "revoke", "list"]),
+                     role: discord.Option(discord.Role, description="Required for grant and revoke", required=False) = None):
+        await ctx.defer(ephemeral=True)
+        if role is not None and role.guild.id != ctx.guild_id:
+            await send_private(ctx, "Select a role from this server.")
+            return
+        await check_access(ctx, ctx.author, action, role_id=role.id if role else None)
+
     @routefinder.command(name="route", description="Find a route using gates, wormholes and optional Ansiblex links")
     async def route(self, ctx: discord.ApplicationContext,
                     origin: discord.Option(str, autocomplete=system_autocomplete),
@@ -96,6 +129,8 @@ class RouteFinderCog(commands.Cog):
                     use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True,
                     motd: discord.Option(bool, description="Include EVE MOTD and chat exports") = False):
         await ctx.defer(ephemeral=True)
+        if not await check_access(ctx, ctx.author, "route"):
+            return
         try:
             result = await sync_to_async(calculate)(ctx.author.id, ctx.guild_id, origin, destination, ship_size, full_route, use_bridges, include_motd=motd)
         except Exception as exc:
@@ -111,6 +146,8 @@ class RouteFinderCog(commands.Cog):
                       use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True,
                     motd: discord.Option(bool, description="Include EVE MOTD and chat exports") = False):
         await ctx.defer(ephemeral=True)
+        if not await check_access(ctx, ctx.author, "staging"):
+            return
         try:
             result = await sync_to_async(staging_routes)(ctx.author.id, ctx.guild_id, origin, ship_size, use_bridges)
         except Exception as exc:
