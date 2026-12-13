@@ -92,7 +92,7 @@ class AccessTests(unittest.TestCase):
             DailyUsage.objects.create(guild_id=guild, discord_id=5, command="route", day=day, count=10)
         result = authorize(123, 1, [], "stats", days=1)
         self.assertIn("Users: 1 · Actions: 4", result)
-        self.assertIn("<@2> · 2 / 1 / 1 · **4**", result)
+        self.assertIn("<@2> · 2 / 1 / 1 / 0 · **4**", result)
         result = authorize(123, 1, [], "stats")
         self.assertIn("Users: 2 · Actions: 14", result)
         self.assertLess(result.index("<@5>"), result.index("<@2>"))
@@ -133,7 +133,7 @@ class AccessTests(unittest.TestCase):
 
     def test_commands_and_private_denial(self):
         self.assertEqual({cmd.name for cmd in RouteFinderCog.routefinder.subcommands},
-                         {"route", "staging", "stats", "access", "brothel"})
+                         {"route", "staging", "stats", "access", "brothel", "holes"})
         async def run():
             ctx = Mock(guild_id=123)
             ctx.followup.send = AsyncMock()

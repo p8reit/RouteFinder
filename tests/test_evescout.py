@@ -27,3 +27,41 @@ class ScoutTests(unittest.TestCase):
         edges = [Edge(1,2)] + signature_edges([RECORD], now=NOW)
         self.assertEqual(len(find_route(edges,1,31000005,now=NOW)),2)
         self.assertIsNone(find_route(edges,1,31000005,now=NOW,ship_size="capital"))
+
+
+class SharedSnapshotTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        from routefinder import evescout
+        self.enterContext(patch.object(evescout, "_feed", ()))
+        self.enterContext(patch.object(evescout, "_refresh_at", 0.0))
+        self.http = self.enterContext(patch.object(evescout, "urlopen"))
+        self.clock = self.enterContext(patch.object(evescout, "monotonic", return_value=100))
+
+    @staticmethod
+    def response(data):
+        import io
+        import json
+        return io.BytesIO(json.dumps(data).encode())
+
+    def test_feed_shared_and_expiry_checked_on_cache_hit(self):
+        from routefinder.evescout import load_holes, load_signatures
+        from datetime import timedelta
+        self.http.return_value = self.response([RECORD | {"id": "42", "in_system_name": "Outside"}])
+        hole, = load_holes(now=NOW)
+        self.assertEqual((hole.hub_name, hole.hub_signature, hole.system_name, hole.signature, hole.id),
+                         ("Thera", "ABC-123", "Outside", "DEF-456", "42"))
+        self.assertEqual(len(load_signatures(now=NOW)), 2)
+        self.assertEqual(load_holes(now=NOW + timedelta(days=1)), [])
+        self.http.assert_called_once()
+
+    def test_bad_refresh_never_masquerades_as_empty_or_current_feed(self):
+        from routefinder.evescout import CACHE_SECONDS, load_holes
+        self.http.side_effect = [self.response([RECORD]), self.response({"error": 1}), self.response([])]
+        self.assertEqual(len(load_holes(now=NOW)), 1)
+        self.clock.return_value += CACHE_SECONDS
+        with self.assertRaises(ValueError):
+            load_holes(now=NOW)
+        self.assertEqual(load_holes(now=NOW), [])
+        self.assertEqual(load_holes(now=NOW), [])
+        self.assertEqual(self.http.call_count, 3)

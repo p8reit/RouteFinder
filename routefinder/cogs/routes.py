@@ -8,6 +8,8 @@ from django.conf import settings
 
 from routefinder.access import authorize
 from routefinder.home import monitor_home
+from routefinder.proximity import monitor_proximity
+from routefinder.scout_catalog import list_holes
 from routefinder.service import calculate
 from routefinder.motd import RouteOutput
 from routefinder.staging import staging_routes, staging_detail
@@ -103,9 +105,20 @@ class RouteFinderCog(commands.Cog):
     async def on_ready(self):
         if getattr(settings, "ROUTEFINDER_HOME_ALERTS", None) and not self.watch_home.is_running():
             self.watch_home.start()
+        if getattr(settings, "ROUTEFINDER_SCOUT_ALERTS", None) and not self.watch_scout.is_running():
+            self.watch_scout.start()
 
     def cog_unload(self):
         self.watch_home.cancel()
+        self.watch_scout.cancel()
+
+    @tasks.loop(minutes=2)
+    async def watch_scout(self):
+        await self.bot.wait_until_ready()
+        try:
+            await monitor_proximity(self.bot)
+        except Exception as exc:
+            logger.error("RouteFinder proximity monitor failed (%s), retrying next poll", type(exc).__name__)
 
     @tasks.loop(minutes=2)
     async def watch_home(self):
@@ -146,6 +159,22 @@ class RouteFinderCog(commands.Cog):
                     use_bridges: discord.Option(bool, description="Include mapped Ansiblex jump bridges") = True,
                     motd: discord.Option(bool, description="Include EVE MOTD and chat exports") = False):
         await self.send_route(ctx, origin, destination, ship_size, full_route, use_bridges, motd)
+
+    @routefinder.command(name="holes", description="List active Thera and Turnur wormholes")
+    async def holes(self, ctx: discord.ApplicationContext,
+                    origin: discord.Option(str, description="Rank entrances by gate distance",
+                                           autocomplete=system_autocomplete, required=False) = None,
+                    hub: discord.Option(str, choices=["Thera", "Turnur"], required=False) = None,
+                    page: discord.Option(int, description="Page of 10 connections", min_value=1) = 1):
+        await ctx.defer(ephemeral=True)
+        if not await check_access(ctx, ctx.author, "holes"):
+            return
+        try:
+            result = await sync_to_async(list_holes)(origin, hub, page)
+        except Exception as exc:
+            logger.error("RouteFinder Scout listing failed: %s", type(exc).__name__)
+            result = "Scout lookup unavailable. Please try again."
+        await send_private(ctx, result)
 
     @routefinder.command(name="brothel", description="Find your way home to the Brothel")
     async def brothel(self, ctx: discord.ApplicationContext,

@@ -32,6 +32,50 @@ The role option uses the server role picker. The everyone role is excluded. Memb
 
 Usage starts after deployment. Each authorized route invocation, staging search and staging selection counts once, even if the lookup fails. Denials, autocomplete, reports, role management and attached exports add no separate counts. Reports include today and up to 364 preceding UTC days. Daily counts persist until removed from the database. RouteFinder stores guild ID, Discord user ID, UTC date, action type and count. It records no routes, destinations, signatures or user names in these counters.
 
+## Public EVE Scout holes and proximity alerts
+
+Use `/routefinder holes` for active entrances and `/routefinder holes origin:C-N4OD hub:Thera`
+to rank entrances by gate jumps. Options include origin, hub and page. Both sides' signatures,
+maximum ship size and expiry are shown. Distances exclude Zarzakh. Unknown sizes appear in the
+catalog and are ineligible for routing. The AuthBot process shares a 60-second public feed cache.
+The holes command uses existing routing roles and counts separately in the usage report.
+
+### Migrate existing aa-evescout pingers
+
+1. Install this revision in the Auth virtualenv with the existing package update procedure.
+   Keep aa-evescout installed and its scheduler active during comparison.
+2. From the Alliance Auth project, as the Auth service account, export the existing rules once:
+
+       python manage.py routefinder_import_pingers /home/allianceserver/myauth/routefinder-scout.json
+
+3. Load the exported settings in `myauth/settings/local.py`:
+
+       import json
+       from pathlib import Path
+       ROUTEFINDER_SCOUT_ALERTS = json.loads(
+           Path("/home/allianceserver/myauth/routefinder-scout.json").read_text()
+       )
+
+4. Review the channel IDs, hub switches, distance thresholds and mention settings in the JSON.
+   Restart AuthBot and sync guild commands. Preview mode logs matching new arrivals to
+   `routefinder.proximity` at INFO. Compare with the existing notifier. For the earlier
+   distance case, check the production SDE before switching:
+
+       python manage.py shell -c 'from routefinder.sde import load_gates; from routefinder.scout_catalog import gate_distances; print(gate_distances(load_gates(), 30003841).get(30002654))'
+
+   The recorded Alsavoinon → Schoorasana result was 19 gate jumps. Current topology can change.
+5. Disable the legacy `evescout.tasks.update_all_signatures` beat entry in the scheduler
+   backing your deployment, reload Beat if configuration-backed, allow pending sends to finish,
+   and set `"mode": "live"` in the JSON. Restart AuthBot. The first successful live poll seeds
+   existing matches silently. Later new matches post independently of the home chain.
+   To roll back, return to preview, restart AuthBot and re-enable the old schedule.
+
+RouteFinder reads legacy tables only during export. Edits to the exported JSON take effect
+after AuthBot restarts. Persistent Django cache preserves the active-signature baseline.
+A cleared cache silently establishes a new baseline. Preview and live use separate histories.
+Watchers preserve their configured jump or light-year threshold, per-hub choices, and
+mention overrides. Recipient channels must belong to the configured Discord guild.
+
 ## Home wormhole
 
 Set `ROUTEFINDER_HOME` to an exact SDE system name in Alliance Auth settings.

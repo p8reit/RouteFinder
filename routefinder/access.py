@@ -8,7 +8,7 @@ from django.db.models import F, Q, Sum
 from .models import DailyUsage, RouteRole
 
 DENIED = "You do not have access to this RouteFinder command."
-ACTIONS = ("route", "staging", "selection")
+ACTIONS = ("route", "staging", "selection", "holes")
 
 
 def report(guild_id, days, page):
@@ -30,10 +30,10 @@ def report(guild_id, days, page):
     total = usage.aggregate(total=Sum("count"))["total"]
     lines = [f"**RouteFinder · {first} to {today} UTC**",
              f"Users: {users} · Actions: {total} · Page {page}/{pages}",
-             "User · Route / Staging / Selections · Total"]
+             "User · Route / Staging / Selections / Holes · Total"]
     for row in rows[(page-1)*20:page*20]:
         lines.append(f"<@{row['discord_id']}> · {row['route']} / {row['staging']} / "
-                     f"{row['selection']} · **{row['total']}**")
+                     f"{row['selection']} / {row['holes']} · **{row['total']}**")
     return "\n".join(lines)
 
 
@@ -76,7 +76,7 @@ def authorize(guild_id, discord_id, role_ids, action, *, role_id=None, days=30, 
             return "Select a server role other than @everyone."
         if action == "grant":
             RouteRole.objects.get_or_create(guild_id=guild_id, role_id=role_id)
-            return f"<@&{role_id}> can use RouteFinder route, brothel and staging."
+            return f"<@&{role_id}> can use RouteFinder route, brothel, staging and holes."
         if action == "revoke":
             roles.filter(role_id=role_id).delete()
             return f"Removed the RouteFinder grant for <@&{role_id}>."
