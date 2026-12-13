@@ -30,12 +30,6 @@ def home_paths(edges, systems, origins, home, map_id, size, now):
         start = systems[hub]
         exits = (edge for edge in edges if edge.origin != start or edge.source == "scout")
         paths[hub] = find_route(exits, start, target, **options)
-    # Keep alternate entrances even when no trade hub's shortest route uses them.
-    holes = [edge for edge in edges if edge.source == "wanderer"]
-    for start in sorted({edge.origin for edge in holes} - {target}):
-        path = find_route(holes, start, target, **options)
-        if path:
-            paths[start] = path
     return paths
 
 
@@ -66,7 +60,6 @@ def snapshot(config):
         paths = home_paths(gates + mapped + scout, systems, origins, home, map_id, size,
                            datetime.now(timezone.utc))
         destinations = {edge.destination for path in paths.values() if path for edge in path}
-        destinations.update(key for key in paths if isinstance(key, int))
         names = dict(SolarSystem.objects.filter(id__in=destinations).values_list("id", "name"))
         return paths, names
     finally:
@@ -98,34 +91,29 @@ def changes(paths, names, home, size, previous):
             # Ignore rolling provider timestamps. Signatures and ship limits matter.
             steps = [(e.origin, e.destination, e.source, e.signature, e.max_size) for e in path]
             state[origin] = hashlib.sha256(repr(steps).encode()).hexdigest()
+    # Older snapshots also contain map-only system IDs. Ignore those at upgrade.
+    previous = {origin: digest for origin, digest in previous.items() if origin in paths}
     if state == previous:
         return state, None
     title = f"**Brothel · {home}** · {size}"
     if not state:
         return state, f"{title} · No route"
-    distances = {name: len(path) if path is not None else "—"
-                 for name, path in paths.items() if isinstance(name, str)}
-    jumps = " · ".join(f"{name} {count}" for name, count in distances.items() if name not in HUBS)
-    scout = " · ".join(f"{name} {distances[name]}" for name in HUBS)
-    lines = [title, "Jumps · " + jumps, "Scout · " + scout]
-    changed = [key for key in state if state[key] != previous.get(key)]
-    added = [key for key in changed if key not in previous]
-    # A shared last hop can change all eight routes at once. Post one example.
+    changed = [origin for origin in paths if state.get(origin) != previous.get(origin)]
+    lines = [title]
     if not previous:
-        selected = [next(iter(state))]
+        lines.append("Jumps · " + " · ".join(
+            f"{origin} {len(path) if path is not None else '—'}" for origin, path in paths.items()))
     else:
-        selected = [hub for hub in HUBS if hub in added]
-        if not selected:
-            selected = (added or changed or list(state))[:1]
-        closed = [hub for hub in HUBS if hub in previous and hub not in state]
-        if closed:
-            lines.append("Scout exit lost · " + ", ".join(closed))
-        lost = sum(isinstance(k, int) and k not in state for k in previous)
-        if lost:
-            lines.append(f"Mapped systems disconnected · {lost}")
-    for key in selected:
-        lines.append(compact_path(key, paths[key], names))
-    lines.append("Scout first · Check mass and life")
+        for origin in changed:
+            if origin not in state:
+                label = "Scout exit lost" if origin in HUBS else "Route lost"
+                lines.append(f"{origin} · {label}")
+            else:
+                lines.append(f"{origin} · {len(paths[origin])} jumps")
+    visible = [origin for origin in changed if origin in state]
+    if visible:
+        origin = visible[0]
+        lines.append(compact_path(origin, paths[origin], names))
     return state, "\n".join(lines)
 
 

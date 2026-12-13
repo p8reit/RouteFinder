@@ -49,7 +49,7 @@ are tracked separately with a required EVE Scout wormhole as their first jump.
 G means gates. SCAN means the outgoing signature is unknown.
 
 AuthBot polls every two minutes. It posts the first available route and subsequent
-changes to the selected paths, signatures, size limits or reachable Wanderer chain.
+changes to the watched origins’ selected paths, signatures or size limits.
 One alert summarizes simultaneous changes. Unrelated map edits and provider
 timestamps do not trigger alerts. The last route disappearing triggers a single
 closure notice. Failed fetches or sends are retried next poll. Django's cache

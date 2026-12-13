@@ -73,8 +73,9 @@ class HomeTests(unittest.TestCase):
         state, _ = alert(GATES + [HOLE])
         side = replace(HOLE, origin=7, destination=3, signature=None)
         updated, text = alert(GATES + [HOLE, side], state)
-        self.assertIn("Side · SCAN → Entry", text)
-        self.assertIn("GHJ-123", alert(GATES + [HOLE, replace(side, signature="GHJ-123")], updated)[1])
+        self.assertIsNone(text)
+        self.assertIsNone(alert(GATES + [HOLE, replace(side, signature="GHJ-123")], updated)[1])
+        self.assertIsNone(alert(GATES + [HOLE], state | {7: "legacy"})[1])
         self.assertIsNone(alert(GATES + [HOLE, replace(side, destination=2)], state)[1])
 
     def test_no_path_and_reopening(self):
