@@ -100,20 +100,26 @@ def changes(paths, names, home, size, previous):
         return state, f"{title} · No route"
     changed = [origin for origin in paths if state.get(origin) != previous.get(origin)]
     lines = [title]
-    if not previous:
-        lines.append("Jumps · " + " · ".join(
-            f"{origin} {len(path) if path is not None else '—'}" for origin, path in paths.items()))
-    else:
+    distances = {origin: len(path) if path is not None else "—" for origin, path in paths.items()}
+    lines.append("Jumps · " + " · ".join(
+        f"{origin} {distance}" for origin, distance in distances.items() if origin not in HUBS))
+    lines.append("Scout · " + " · ".join(f"{hub} {distances[hub]}" for hub in HUBS))
+    if previous:
+        events = []
         for origin in changed:
             if origin not in state:
-                label = "Scout exit lost" if origin in HUBS else "Route lost"
-                lines.append(f"{origin} · {label}")
+                label = "Scout exit lost" if origin in HUBS else "route lost"
+            elif origin not in previous:
+                label = "route opened"
             else:
-                lines.append(f"{origin} · {len(paths[origin])} jumps")
+                label = "route updated"
+            events.append(f"{origin} {label}")
+        lines.append(" · ".join(events))
     visible = [origin for origin in changed if origin in state]
     if visible:
         origin = visible[0]
         lines.append(compact_path(origin, paths[origin], names))
+    lines.append("Scout first · Check mass and life")
     return state, "\n".join(lines)
 
 

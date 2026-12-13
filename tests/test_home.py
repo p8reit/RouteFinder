@@ -78,6 +78,15 @@ class HomeTests(unittest.TestCase):
         self.assertIsNone(alert(GATES + [HOLE], state | {7: "legacy"})[1])
         self.assertIsNone(alert(GATES + [HOLE, replace(side, destination=2)], state)[1])
 
+    def test_update_keeps_complete_context(self):
+        state, _ = alert(GATES + [HOLE])
+        _, text = alert(GATES + [replace(HOLE, signature="NEW-123")], state)
+        self.assertIn("Jumps · Base 2 · Trade 3", text)
+        self.assertIn("Scout · Thera — · Turnur —", text)
+        self.assertIn("Base route updated", text)
+        self.assertIn("NEW-123", text)
+        self.assertIn("Check mass and life", text)
+
     def test_no_path_and_reopening(self):
         state, _ = alert(GATES + [HOLE])
         for hole in (replace(HOLE, map_id="wrong"), replace(HOLE, max_size="small"),
