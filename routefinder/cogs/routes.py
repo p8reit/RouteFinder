@@ -10,6 +10,7 @@ from routefinder.access import authorize
 from routefinder.home import monitor_home
 from routefinder.scout_monitor import monitor_scout
 from routefinder.service import calculate
+from routefinder.embeds import notification, reply_embeds
 from routefinder.motd import RouteOutput
 from routefinder.staging import staging_routes, staging_detail
 from routefinder.systems import search_systems, system_catalog
@@ -28,18 +29,13 @@ async def system_autocomplete(ctx: discord.AutocompleteContext):
 async def send_private(ctx, result):
     export = result if isinstance(result, RouteOutput) else None
     result = export.text if export else result
-    chunk = ""
-    for line in result.splitlines():
-        if len(chunk) + len(line) + 1 > 1900:
-            await ctx.followup.send(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
-            chunk = ""
-        chunk += line + "\n"
-    if chunk:
-        await ctx.followup.send(chunk, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    for embed in reply_embeds(result):
+        await ctx.followup.send(embed=embed, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
     if export:
         await ctx.followup.send(
-            "In-game route export: open the MOTD source file and copy into the fleet MOTD Source editor. "
-            "Plain text is available for chat. Share private routes only with authorized pilots.",
+            embed=notification("In-game route export",
+                "Open the MOTD source file and copy into the fleet MOTD Source editor. "
+                "Plain text is available for chat. Share private routes only with authorized pilots."),
             files=[discord.File(BytesIO(export.motd.encode("utf-8")), filename="routefinder-motd.txt"),
                    discord.File(BytesIO(export.plain.encode("utf-8")), filename="routefinder-chat.txt")],
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
@@ -78,7 +74,7 @@ class StagingView(discord.ui.View):
 
     async def select_route(self, interaction):
         if interaction.user.id != self.owner or interaction.guild_id != self.guild_id:
-            await interaction.response.send_message("Run your own staging search.", ephemeral=True)
+            await interaction.response.send_message(embed=notification("RouteFinder access", "Run your own staging search."), ephemeral=True)
             return
         destination = self.select.values[0]
         await interaction.response.defer(ephemeral=True, invisible=False)
@@ -165,7 +161,7 @@ class RouteFinderCog(commands.Cog):
                       ship_size: discord.Option(str, choices=["small", "medium", "large", "xlarge"]) = "xlarge"):
         home = getattr(settings, "ROUTEFINDER_HOME", "")
         if not home:
-            await ctx.respond("The home system is not configured.", ephemeral=True)
+            await ctx.respond(embed=notification("RouteFinder", "The home system is not configured."), ephemeral=True)
             return
         await self.send_route(ctx, origin, home, ship_size, False, True, False)
 
@@ -212,7 +208,7 @@ class RouteFinderCog(commands.Cog):
             lines.append("G = gates, B = Ansiblex, W = wormholes. Verify connections and access.")
             if offset == 0:
                 lines.extend(notices)
-            await ctx.followup.send("\n".join(lines), ephemeral=True,
+            await ctx.followup.send(embed=notification(f"Enemy staging from {origin}", "\n".join(lines[1:])), ephemeral=True,
                 allowed_mentions=discord.AllowedMentions.none(),
                 view=StagingView(ctx.author.id, ctx.guild_id, origin, ship_size, use_bridges, page, motd=motd))
 
