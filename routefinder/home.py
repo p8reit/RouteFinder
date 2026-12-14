@@ -10,6 +10,7 @@ from django.core.cache import cache
 from django.db import close_old_connections
 
 from .engine import find_route
+from .embeds import home_embed
 from .evescout import load_signatures
 from .sde import load_gates
 from .wanderer import load_connections, resolve_map_id
@@ -139,7 +140,6 @@ async def monitor_home(bot):
     previous = await cache.aget(key, {})
     state, message = changes(paths, names, home, size, previous)
     if message:
-        if len(message) > 2000:
-            message = "\n".join(message.splitlines()[:3]) + "\nFull route · /routefinder brothel"
-        await channel.send(message, allowed_mentions=discord.AllowedMentions.none())
+        await channel.send(embed=home_embed(message, now=datetime.now(timezone.utc)),
+                           allowed_mentions=discord.AllowedMentions.none())
         await cache.aset(key, state, timeout=None)
