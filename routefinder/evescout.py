@@ -35,10 +35,33 @@ def signature_edges(records, *, now):
     return edges
 
 
-def load_signatures(*, now):
+def load_records():
     request = Request(URL, headers={"User-Agent": "RouteFinder/0.1", "Accept": "application/json"})
     with urlopen(request, timeout=15) as response:
         records = json.load(response)
     if not isinstance(records, list):
         raise ValueError("Unexpected EVE Scout response")
-    return signature_edges(records, now=now)
+    return records
+
+
+def load_signatures(*, now):
+    return signature_edges(load_records(), now=now)
+
+
+def recent_signatures(records, *, now, since):
+    """Use creation time only; never infer discovery from expiry or updates."""
+    eligible = []
+    unknown = 0
+    for record in records:
+        if not signature_edges([record], now=now):
+            continue
+        try:
+            created = datetime.fromisoformat(record['created_at'])
+            if created.tzinfo is None or created > now:
+                raise ValueError('Invalid creation time')
+        except (KeyError, TypeError, ValueError):
+            unknown += 1
+            continue
+        if since <= created <= now:
+            eligible.append(record)
+    return signature_edges(eligible, now=now), unknown
