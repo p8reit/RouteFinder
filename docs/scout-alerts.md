@@ -22,3 +22,22 @@ Test before enabling:
     python -m unittest discover -s tests -v
 
 Restart AuthBot after configuring. Confirm the first poll is quiet, check logs, verify a new live signature and compare with the in-game Ansiblex route. Disable overlapping upstream notifications only after confirming delivery. Remove ROUTEFINDER_SCOUT_ALERTS and restart to roll back alerts; the original EVE Scout module is untouched.
+
+
+## Multiple staging rules
+
+The legacy single-origin settings remain supported. Alternatively, use up to 20 unique channel/origin pairs and share the managed maps:
+
+    ROUTEFINDER_SCOUT_ALERTS = {
+        "rules": [
+            {"origin": "C-N4OD", "channel_id": 123456789012345678, "max_jumps": 15},
+            {"origin": "Alsavoinon", "channel_id": 123456789012345678, "max_jumps": 15},
+        ],
+        "maps": [
+            {"base_url": "https://wanderer.example.org", "slug": "example-map"},
+        ],
+    }
+
+Replace example IDs and map details. Each rule has its own threshold and cache key. Keep existing origin spelling and channel ID unchanged to retain notification history. New rules silently seed existing signatures. Rules that qualify for a new signature in the same channel share one embed; different channels get separate messages. Every destination channel must be authorized to receive intelligence derived from all configured maps. Invalid or public channels are skipped and logged.
+
+The shared poll fetches Scout and Wanderer data once. Existing single-origin diagnostic callers can continue using snapshot(config); multi-origin diagnostics use shared_snapshot(config, alert_rules(config)). Successful polls log active signature, rule, queued channel alert and delivery counts.
