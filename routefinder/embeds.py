@@ -11,7 +11,9 @@ def notification(title, description=None, *, fields=(), footer=None, timestamp=N
                           timestamp=timestamp)
     embed.set_author(name="RouteFinder")
     for name, value, inline in fields:
-        embed.add_field(name=name, value=value, inline=inline)
+        for index in range(0, len(value), 1024):
+            embed.add_field(name=name if index == 0 else f"{name} (continued)",
+                            value=value[index:index + 1024], inline=inline)
     if footer:
         embed.set_footer(text=footer)
     return embed
@@ -46,7 +48,9 @@ def home_embed(message, *, now):
         else:
             details.append(line)
     # Discord field values are capped at 1024; descriptions at 4096.
-    return notification(title.replace("**", ""), "\n".join(details)[:4096] or None,
+    if len("\n".join(details)) > 3000:
+        details = ["Route details exceed embed limits. Use /routefinder brothel for the complete route."]
+    return notification(title.replace("**", ""), "\n".join(details) or None,
                         fields=fields,
                         footer="Wanderer • EVE-Scout • Check mass and life",
                         timestamp=now)
