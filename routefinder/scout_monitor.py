@@ -12,6 +12,7 @@ from .evescout import load_signatures
 from .sde import load_gates
 from .wanderer import load_connections, resolve_map_id
 from .scout_alerts import signature_candidates, new_alerts
+from .embeds import scout_embed
 
 HUBS = ("Thera", "Turnur")
 
@@ -77,11 +78,8 @@ async def monitor_scout(bot):
     seen.update(current - pending)
     await cache.aset(key, seen, timeout=None)
     for identity, (hub, destination, sig), edge, gates, combined in alerts:
-        baseline = "no gate route" if gates is None else f"{gates} gates"
-        text = (f"**{hub} · {names.get(destination, destination)} · {edge.max_size}**\n"
-                f"{origin_name} · **{combined} jumps** (gates + Ansiblex; {baseline})\n"
-                f"Hub signature · {sig}\n"
-                "Verify Ansiblex access · Scout first · Check mass and life")
-        await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+        embed = scout_embed(hub, names.get(destination, destination), origin_name,
+                            edge.max_size, sig, gates, combined, now)
+        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
         seen.add(identity)
         await cache.aset(key, seen, timeout=None)
