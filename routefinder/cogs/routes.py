@@ -8,7 +8,7 @@ from django.conf import settings
 
 from routefinder.access import authorize
 from routefinder.home import monitor_home
-from routefinder.scout_monitor import monitor_scout
+from routefinder.scout_monitor import monitor_scout, replay_scout
 from routefinder.service import calculate
 from routefinder.embeds import notification, reply_embeds
 from routefinder.motd import RouteOutput
@@ -127,6 +127,21 @@ class RouteFinderCog(commands.Cog):
         "routefinder", "Plan EVE routes",
         guild_ids=[int(settings.DISCORD_GUILD_ID)],
     )
+
+    @routefinder.command(name="replay_scout", description="Command only: replay recent active Scout signatures")
+    async def replay_scout_command(self, ctx: discord.ApplicationContext,
+                    hours: discord.Option(int, description="Hours since discovery", min_value=1, max_value=24) = 1,
+                    hub: discord.Option(str, choices=["Both", "Thera", "Turnur"]) = "Both",
+                    publish: discord.Option(bool, description="Publish to configured channels instead of private preview") = False):
+        await ctx.defer(ephemeral=True)
+        if not await check_access(ctx, ctx.author, "replay_scout"):
+            return
+        try:
+            result = await replay_scout(self.bot, ctx, hours, hub, publish)
+        except Exception as exc:
+            logger.error("Scout replay failed: %s", type(exc).__name__)
+            result = "Scout replay failed. Check provider and bot logs."
+        await send_private(ctx, result)
 
     @routefinder.command(name="stats", description="Command only: private RouteFinder usage by pilot")
     async def stats(self, ctx: discord.ApplicationContext,
