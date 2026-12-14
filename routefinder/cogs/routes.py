@@ -208,7 +208,7 @@ class RouteFinderCog(commands.Cog):
             lines.append("G = gates, B = Ansiblex, W = wormholes. Verify connections and access.")
             if offset == 0:
                 lines.extend(notices)
-            await ctx.followup.send(embed=notification(f"Enemy staging from {origin}", "\n".join(lines[1:])), ephemeral=True,
+            await ctx.followup.send(embed=notification(lines[0].replace("**", ""), "\n".join(lines[1:])), ephemeral=True,
                 allowed_mentions=discord.AllowedMentions.none(),
                 view=StagingView(ctx.author.id, ctx.guild_id, origin, ship_size, use_bridges, page, motd=motd))
 
