@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone
 
-from routefinder.embeds import home_embed, reply_embeds, scout_embed
+from routefinder.embeds import home_embed, reply_embeds, scout_embed, scout_multi_embed
 
 
 class EmbedTests(unittest.TestCase):
@@ -36,3 +36,13 @@ class EmbedTests(unittest.TestCase):
         embeds = list(reply_embeds(text))
         self.assertEqual("".join(e.description for e in embeds), text)
         self.assertTrue(all(len(e.description) <= 3900 for e in embeds))
+
+
+    def test_multi_origin_embed(self):
+        now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+        data = scout_multi_embed("Thera", "9D6O-M", "xlarge", "ABC-123",
+                                [("C-N4OD", 11, 7), ("Alsavoinon", 18, 12)], now).to_dict()
+        fields = {f["name"]: f["value"] for f in data["fields"]}
+        self.assertIn("7 jumps", fields["Distance from C-N4OD"])
+        self.assertIn("12 jumps", fields["Distance from Alsavoinon"])
+        self.assertEqual(len(fields), 4)
