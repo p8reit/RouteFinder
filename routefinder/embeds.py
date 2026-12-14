@@ -20,14 +20,23 @@ def notification(title, description=None, *, fields=(), footer=None, timestamp=N
 
 
 def scout_embed(hub, destination, origin, size, signature, gates, combined, now):
-    baseline = "No gate-only route" if gates is None else f"{gates} jumps via stargates"
+    return scout_multi_embed(hub, destination, size, signature,
+                             [(origin, gates, combined)], now)
+
+
+def scout_multi_embed(hub, destination, size, signature, distances, now):
+    fields = []
+    for origin, gates, combined in distances:
+        baseline = "No gate-only route" if gates is None else f"{gates} jumps via stargates"
+        fields.append((f"Distance from {origin}",
+                       f"**{combined} jumps** (gates + Ansiblex)\n{baseline}", False))
+    fields.extend((
+        ("Wormhole size", SIZES.get(size, size), True),
+        ("Hub signature", signature, True),
+    ))
     return notification(
         f"New signature from {hub} detected in {destination}",
-        fields=(
-            (f"Distance from {origin}", f"**{combined} jumps** (gates + Ansiblex)\n{baseline}", False),
-            ("Wormhole size", SIZES.get(size, size), True),
-            ("Hub signature", signature, True),
-        ),
+        fields=fields,
         footer="EVE-Scout • Verify Ansiblex access, wormhole mass and life",
         timestamp=now,
     )
