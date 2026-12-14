@@ -12,7 +12,7 @@ def signature_candidates(edges, hubs):
     }
 
 
-def signature_key(key, edge):
+def signature_key(key):
     # Rolling expiry corrections must not generate another notification.
     return ":".join(map(str, key))
 
@@ -29,11 +29,11 @@ def distances(edges, origin, destination, *, now, allowed_maps):
 
 def new_alerts(candidates, previous, edges, origin, *, now, allowed_maps, max_jumps):
     """Return current identities and eligible unseen alerts; None seeds silently."""
-    current = {signature_key(key, edge) for key, edge in candidates.items()}
+    current = {signature_key(key) for key in candidates}
     alerts = []
     if previous is not None:
         for key, edge in sorted(candidates.items()):
-            identity = signature_key(key, edge)
+            identity = signature_key(key)
             if identity in previous:
                 continue
             gates, combined = distances(edges, origin, edge.destination,
