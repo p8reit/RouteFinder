@@ -8,6 +8,7 @@ from django.conf import settings
 
 from routefinder.access import authorize
 from routefinder.home import monitor_home
+from routefinder.scout_monitor import monitor_scout
 from routefinder.service import calculate
 from routefinder.motd import RouteOutput
 from routefinder.staging import staging_routes, staging_detail
@@ -103,9 +104,20 @@ class RouteFinderCog(commands.Cog):
     async def on_ready(self):
         if getattr(settings, "ROUTEFINDER_HOME_ALERTS", None) and not self.watch_home.is_running():
             self.watch_home.start()
+        if getattr(settings, "ROUTEFINDER_SCOUT_ALERTS", None) and not self.watch_scout.is_running():
+            self.watch_scout.start()
 
     def cog_unload(self):
         self.watch_home.cancel()
+        self.watch_scout.cancel()
+
+    @tasks.loop(minutes=5)
+    async def watch_scout(self):
+        try:
+            await self.bot.wait_until_ready()
+            await monitor_scout(self.bot)
+        except Exception as exc:
+            logger.error("RouteFinder Scout monitor failed (%s), retrying next poll", type(exc).__name__)
 
     @tasks.loop(minutes=2)
     async def watch_home(self):
