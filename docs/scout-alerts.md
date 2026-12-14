@@ -1,0 +1,24 @@
+# EVE Scout alerts (opt-in)
+
+RouteFinder can publish new Thera and Turnur signatures through the existing AuthBot. No aa-evescout modification is required. Only completed, unexpired public signatures are considered. The distance to the known-space entrance uses gates and explicitly authorized mapped Ansiblex links, never wormholes. The threshold applies to that distance.
+
+In Alliance Auth local settings, configure (replace the channel ID and use the exact managed map URL and slug):
+
+    ROUTEFINDER_SCOUT_ALERTS = {
+        "channel_id": 123456789012345678,
+        "origin": "C-N4OD",
+        "max_jumps": 15,
+        "maps": [
+            {"base_url": "https://wanderer.example.org", "slug": "example-map"},
+        ],
+    }
+
+Only include maps whose bridge intelligence is approved for every reader of the channel. Use a private guild channel; verify all role/member overrides. This is an explicit administrator publication grant, not per-user route authorization. Mapped bridges do not guarantee live access or availability. Tokens are read from the existing managed map records. No token belongs in settings.
+
+The monitor polls every five minutes, silently seeds existing signatures on first successful poll, and suppresses repeats using the configured Django cache. Use a shared persistent cache (Redis with persistence if restart durability is required). Cache eviction/loss causes a fresh silent seed. A map/API failure aborts the poll without advancing state; it retries next interval. Signatures outside the configured distance at first observation are not later announced merely because routing changes. Discord delivery and cache updates are not atomic; a crash between them can replay a message.
+
+Test before enabling:
+
+    python -m unittest discover -s tests -v
+
+Restart AuthBot after configuring. Confirm the first poll is quiet, check logs, verify a new live signature and compare with the in-game Ansiblex route. Disable overlapping upstream notifications only after confirming delivery. Remove ROUTEFINDER_SCOUT_ALERTS and restart to roll back alerts; the original EVE Scout module is untouched.
