@@ -41,3 +41,17 @@ The legacy single-origin settings remain supported. Alternatively, use up to 20 
 Replace example IDs and map details. Each rule has its own threshold and cache key. Keep existing origin spelling and channel ID unchanged to retain notification history. New rules silently seed existing signatures. Rules that qualify for a new signature in the same channel share one embed; different channels get separate messages. Every destination channel must be authorized to receive intelligence derived from all configured maps. Invalid or public channels are skipped and logged.
 
 The shared poll fetches Scout and Wanderer data once. Existing single-origin diagnostic callers can continue using snapshot(config); multi-origin diagnostics use shared_snapshot(config, alert_rules(config)). Successful polls log active signature, rule, queued channel alert and delivery counts.
+
+
+## Manual replay
+
+Command-group members can run `/routefinder replay_scout hours:1 hub:Both publish:False`.
+The default is a private preview; set publish to True to send labeled replay embeds
+to configured private channels the caller can view. Hours range from 1 to 24.
+Only currently active, completed signatures with a valid timezone-aware created_at
+inside the requested window are included. updated_at and completed_at are not used
+as discovery times. Invalid or absent creation times are reported and skipped.
+Existing origin thresholds and per-channel grouping apply. More than 50 matching
+channel alerts requires a shorter window. Replay never changes automatic notification
+history, so repeated explicit publishes may repeat messages. Removed signatures cannot
+be recovered from the current public endpoint.
