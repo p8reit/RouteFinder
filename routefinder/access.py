@@ -66,7 +66,7 @@ def authorize(guild_id, discord_id, role_ids, action, *, role_id=None, days=30, 
             return None
         if not command:
             return DENIED
-        if action == "replay_scout":
+        if action in ("replay_scout", "home_status"):
             return None
         if action == "stats":
             return report(guild_id, days, page)
