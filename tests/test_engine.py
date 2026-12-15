@@ -34,6 +34,17 @@ class RoutingTests(unittest.TestCase):
     def test_unknown_expiry(self):
         self.assertIsNone(find_route([Edge(1, 2, 'wanderer', 'private', 'xlarge')], 1, 2, now=NOW, allowed_maps={'private'}))
 
+    def test_current_mapped_lifetime_opt_in(self):
+        edge = Edge(1, 2, 'wanderer', 'private', 'xlarge')
+        self.assertIsNone(find_route([edge], 1, 2, now=NOW, allow_mapped_lifetime=True))
+        self.assertEqual(find_route([edge], 1, 2, now=NOW,
+            allowed_maps={'private'}, allow_mapped_lifetime=True), [edge])
+        self.assertIsNone(find_route([Edge(1, 2, 'wanderer', 'private', 'xlarge',
+            usable_until=NOW)], 1, 2, now=NOW,
+            allowed_maps={'private'}, allow_mapped_lifetime=True))
+        self.assertIsNone(find_route([Edge(1, 2, 'scout', max_size='xlarge')], 1, 2,
+            now=NOW, allow_mapped_lifetime=True))
+
     def test_no_route(self):
         self.assertIsNone(find_route([], 1, 7, now=NOW))
 
