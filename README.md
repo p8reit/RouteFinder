@@ -56,6 +56,12 @@ closure notice. Failed fetches or sends are retried next poll. Django's cache
 holds route fingerprints and a short polling lock. Clearing it can repeat the
 initial post. For shared deduplication across restarts use a persistent cache.
 
+Command members who can view the configured home alert channel may use
+`/routefinder home_status publish:False full_route:False` for a fresh private
+status preview. Set publish to True to send to the configured channel.
+Set full_route to True for additional route detail embeds. The command does
+not read or modify notification cache state, even when no routes exist.
+
 ## Wanderer connection lifetime
 
 The current authorized Wanderer map is authoritative for mapped connection presence.
