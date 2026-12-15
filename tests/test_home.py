@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from routefinder.engine import Edge
-from routefinder.home import changes, home_paths, monitor_home, snapshot
+from routefinder.home import changes, home_paths, monitor_home, snapshot, home_status
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
 LATER = NOW + timedelta(hours=1)
@@ -136,3 +136,41 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             await monitor_home(self.bot)
         self.cache.aset.assert_not_awaited()
+
+
+    def status_context(self, allowed=True):
+        self.channel.permissions_for.return_value.view_channel = allowed
+        ctx = Mock(guild_id=123, author=Mock())
+        ctx.followup.send = AsyncMock()
+        return ctx
+
+    async def test_status_preview_and_publish_without_cache(self):
+        ctx = self.status_context()
+        self.assertIn("previewed", await home_status(self.bot, ctx))
+        ctx.followup.send.assert_awaited_once()
+        self.assertTrue(ctx.followup.send.await_args.kwargs["ephemeral"])
+        self.channel.send.assert_not_awaited()
+        self.assertIn("published", await home_status(self.bot, ctx, publish=True))
+        self.channel.send.assert_awaited_once()
+        self.assertIn("Manual status", self.channel.send.await_args.kwargs["embed"].footer.text)
+        self.cache.aadd.assert_not_called()
+        self.cache.aget.assert_not_called()
+        self.cache.aset.assert_not_called()
+
+    async def test_status_denial_and_no_route(self):
+        ctx = self.status_context(False)
+        self.assertIn("do not have access", await home_status(self.bot, ctx, publish=True))
+        self.snapshot.assert_not_called()
+        self.channel.send.assert_not_awaited()
+        ctx = self.status_context()
+        self.snapshot.return_value = (routes(GATES), NAMES)
+        await home_status(self.bot, ctx)
+        self.assertIn("No route", ctx.followup.send.await_args.kwargs["embed"].title)
+
+    async def test_status_full_route(self):
+        ctx = self.status_context()
+        await home_status(self.bot, ctx, full_route=True)
+        self.assertGreaterEqual(ctx.followup.send.await_count, 2)
+        detail = ctx.followup.send.await_args.kwargs["embed"].description
+        self.assertIn("ABC-123", detail)
+        self.assertIn("Trade", detail)

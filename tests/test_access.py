@@ -56,11 +56,13 @@ class AccessTests(unittest.TestCase):
         self.assertIn("<@&99>", authorize(123, 1, [], "list"))
         self.user.groups.filter.assert_called_with(name="Fleet Command")
         self.command(False)
-        for action in ("stats", "grant", "revoke", "list"):
+        for action in ("stats", "grant", "revoke", "list", "replay_scout", "home_status"):
             self.assertEqual(authorize(123, 2, [99], action, role_id=99), DENIED)
         self.assertEqual(authorize(123, 2, [98], "route"), DENIED)
         self.assertIsNone(authorize(123, 2, [99], "route"))
         self.command(True)
+        self.assertIsNone(authorize(123, 1, [], "replay_scout"))
+        self.assertIsNone(authorize(123, 1, [], "home_status"))
         authorize(123, 1, [], "revoke", role_id=99)
         self.command(False)
         for action in ("route", "staging", "selection"):
@@ -109,6 +111,9 @@ class AccessTests(unittest.TestCase):
             options = {cmd["name"]: cmd["options"] for cmd in group.to_dict()["options"]}
             self.assertEqual(options["access"][1]["type"], discord.SlashCommandOptionType.role.value)
             self.assertEqual(options["stats"][0]["max_value"], 365)
+            self.assertEqual([o["name"] for o in options["home_status"]], ["publish", "full_route"])
+            self.assertEqual(options["replay_scout"][0]["max_value"], 24)
+            self.assertEqual([o["name"] for o in options["replay_scout"]], ["hours", "hub", "publish"])
             self.assertTrue(options["brothel"][0]["required"])
             self.assertTrue(options["brothel"][0]["autocomplete"])
             self.assertEqual([o["name"] for o in options["brothel"]], ["origin", "ship_size"])
@@ -133,7 +138,7 @@ class AccessTests(unittest.TestCase):
 
     def test_commands_and_private_denial(self):
         self.assertEqual({cmd.name for cmd in RouteFinderCog.routefinder.subcommands},
-                         {"route", "staging", "stats", "access", "brothel"})
+                         {"route", "staging", "stats", "access", "brothel", "replay_scout", "home_status"})
         async def run():
             ctx = Mock(guild_id=123)
             ctx.followup.send = AsyncMock()

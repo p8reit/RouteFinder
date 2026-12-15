@@ -10,6 +10,7 @@ from django.core.cache import cache
 from django.db import close_old_connections
 
 from .engine import find_route
+from .embeds import home_embed
 from .evescout import load_signatures
 from .sde import load_gates
 from .wanderer import load_connections, resolve_map_id
@@ -139,7 +140,54 @@ async def monitor_home(bot):
     previous = await cache.aget(key, {})
     state, message = changes(paths, names, home, size, previous)
     if message:
-        if len(message) > 2000:
-            message = "\n".join(message.splitlines()[:3]) + "\nFull route · /routefinder brothel"
-        await channel.send(message, allowed_mentions=discord.AllowedMentions.none())
+        await channel.send(embed=home_embed(message, now=datetime.now(timezone.utc)),
+                           allowed_mentions=discord.AllowedMentions.none())
         await cache.aset(key, state, timeout=None)
+
+
+async def home_status(bot, ctx, publish=False, full_route=False):
+    """Send a fresh home snapshot without reading or changing monitor state."""
+    config = getattr(settings, "ROUTEFINDER_HOME_ALERTS", None)
+    if not config:
+        return "Home alerts are not configured."
+    guild_id = int(settings.DISCORD_GUILD_ID)
+    channel_id = int(config["channel_id"])
+    channel = bot.get_channel(channel_id)
+    if (ctx.guild_id != guild_id or channel is None
+            or channel.guild.id != guild_id or channel.id != channel_id):
+        return "Home alert channel unavailable."
+    if not channel.permissions_for(ctx.author).view_channel:
+        return "You do not have access to the home alert channel."
+    paths, names = await sync_to_async(snapshot, thread_sensitive=False)(config)
+    home = settings.ROUTEFINDER_HOME
+    size = config.get("ship_size", "xlarge")
+    _, message = changes(paths, names, home, size, {})
+    if message is None:
+        message = f"**Brothel · {home}** · {size} · No route"
+    now = datetime.now(timezone.utc)
+    embed = home_embed(message, now=now)
+    embed.set_footer(text="Manual status • Wanderer • EVE-Scout • Check mass and life")
+    embeds = [embed]
+    if full_route:
+        from .embeds import reply_embeds
+        lines = []
+        for origin, path in paths.items():
+            if path is None:
+                lines.append(f"{origin}: No route")
+            elif not path:
+                lines.append(f"{origin}: Already home")
+            else:
+                lines.append(f"{origin} ({len(path)} jumps):")
+                lines.extend(
+                    f"{names.get(e.origin, origin if i == 0 else str(e.origin))} → "
+                    f"{names.get(e.destination, str(e.destination))} · "
+                    f"{e.source}" + (f" · {e.signature}" if e.signature else "")
+                    for i, e in enumerate(path))
+        embeds.extend(reply_embeds("\n".join(lines), "Brothel · Route details"))
+    for item in embeds:
+        if publish:
+            await channel.send(embed=item, allowed_mentions=discord.AllowedMentions.none())
+        else:
+            await ctx.followup.send(embed=item, ephemeral=True,
+                                    allowed_mentions=discord.AllowedMentions.none())
+    return "Current Brothel status published." if publish else "Current Brothel status previewed."

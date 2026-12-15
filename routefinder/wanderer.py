@@ -2,7 +2,7 @@
 import json
 import re
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from uuid import UUID
@@ -14,7 +14,6 @@ from .engine import Edge
 # Conservative mapping: medium/large Scout holes share Wanderer code 1.
 SIZE = {0: "small", 1: "medium", 2: "xlarge", 3: "xlarge", 4: "capital"}
 LONG_LIFE = {4, 5, 6}
-MAX_AGE = timedelta(hours=12)
 SIG = re.compile(r"[A-Z]{3}-[0-9]{3}")
 
 
@@ -25,10 +24,8 @@ def timestamp(value):
     return result
 
 
-def connection_edges(connections, signatures, *, map_id, now, max_age=MAX_AGE):
+def connection_edges(connections, signatures, *, map_id, now):
     """Return eligible directed edges and rejection counts, not actual expiry estimates."""
-    if not isinstance(max_age, timedelta) or not timedelta(0) < max_age <= timedelta(hours=12):
-        raise ValueError("Map age limit must be positive and at most 12 hours")
     if not map_id:
         raise ValueError("Map ID required")
     if not isinstance(connections, list) or not isinstance(signatures, list):
@@ -51,6 +48,9 @@ def connection_edges(connections, signatures, *, map_id, now, max_age=MAX_AGE):
                     and type(c.get("solar_system_target")) is int)
     for c in connections:
         try:
+            if c.get("deleted") is True:
+                skipped["deleted"] += 1
+                continue
             if c["map_id"] != map_id:
                 skipped["map_mismatch"] += 1
                 continue
@@ -73,9 +73,9 @@ def connection_edges(connections, signatures, *, map_id, now, max_age=MAX_AGE):
                 continue
             size = SIZE[c["ship_size_type"]]
             created, updated = timestamp(c["inserted_at"]), timestamp(c["updated_at"])
-            cutoff = created + min(max_age, timedelta(hours={4: 16, 5: 24, 6: 48}[c['time_status']]))
-            if not created <= updated <= now < cutoff:
-                skipped["stale_or_future"] += 1
+            # Wanderer owns connection removal; map timestamps are not spawn times.
+            if not created <= updated <= now:
+                skipped["invalid_timestamp_order"] += 1
                 continue
             a, b = c["solar_system_source"], c["solar_system_target"]
             if type(a) is not int or type(b) is not int or min(a,b) <= 0 or a == b:
@@ -87,7 +87,7 @@ def connection_edges(connections, signatures, *, map_id, now, max_age=MAX_AGE):
                 names = linked[origin,destination]
                 signature = next(iter(names)) if len(names) == 1 else None
                 edges.append(Edge(origin, destination, "wanderer", map_id, size,
-                                  signature=signature, usable_until=cutoff))
+                                  signature=signature))
         except (KeyError, ValueError, TypeError, AttributeError):
             skipped["invalid_record"] += 1
     return edges, skipped
@@ -98,7 +98,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def load_connections(base_url, map_id, token, *, now, max_age=MAX_AGE):
+def load_connections(base_url, map_id, token, *, now):
     """HTTPS only; no credential forwarding across redirects."""
     parts = urlsplit(base_url)
     if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment or parts.path not in ("", "/"):
@@ -110,7 +110,7 @@ def load_connections(base_url, map_id, token, *, now, max_age=MAX_AGE):
                           headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
         with opener.open(request, timeout=15) as response:
             return json.load(response)["data"]
-    return connection_edges(fetch("connections"), fetch("signatures"), map_id=map_id, now=now, max_age=max_age)
+    return connection_edges(fetch("connections"), fetch("signatures"), map_id=map_id, now=now)
 
 
 def resolve_map_id(base_url, slug, token):

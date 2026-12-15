@@ -1,10 +1,10 @@
 """Alliance Auth integration with optional managed Wanderer maps."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from .engine import find_route, SIZES
 from .sde import load_gates
 from .evescout import load_signatures
-from .wanderer import load_connections, resolve_map_id, MAX_AGE
+from .wanderer import load_connections, resolve_map_id
 from .map_config import authorized_configs
 from .formatting import route_lines
 from .motd import route_export, RouteOutput
@@ -65,8 +65,7 @@ def _snapshot(discord_id, guild_id, origin, ship_size):
         try:
             map_id = config.get("map_id") or resolve_map_id(config["base_url"], config["slug"], config["token"])
             private, _ = load_connections(config["base_url"], map_id, config["token"],
-                now=datetime.now(timezone.utc),
-                max_age=timedelta(hours=config.get("max_age_hours", MAX_AGE.total_seconds() / 3600)))
+                now=datetime.now(timezone.utc))
             edges.extend(private)
             allowed.update(e.map_id for e in private)
         except Exception:

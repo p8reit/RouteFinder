@@ -1,6 +1,6 @@
 import unittest
-from datetime import datetime, timezone
-from routefinder.evescout import signature_edges
+from datetime import datetime, timezone, timedelta
+from routefinder.evescout import signature_edges, recent_signatures
 from routefinder.engine import find_route, Edge
 
 NOW = datetime(2026, 12, 10, tzinfo=timezone.utc)
@@ -27,3 +27,22 @@ class ScoutTests(unittest.TestCase):
         edges = [Edge(1,2)] + signature_edges([RECORD], now=NOW)
         self.assertEqual(len(find_route(edges,1,31000005,now=NOW)),2)
         self.assertIsNone(find_route(edges,1,31000005,now=NOW,ship_size="capital"))
+
+
+    def test_replay_creation_window(self):
+        since = NOW - timedelta(hours=1)
+        for created, expected, unknown in [
+            (since.isoformat(), 2, 0),
+            ((since - timedelta(seconds=1)).isoformat(), 0, 0),
+            (NOW.isoformat(), 2, 0),
+            ((NOW + timedelta(seconds=1)).isoformat(), 0, 1),
+            ("2026-12-10", 0, 1),
+            (None, 0, 1),
+        ]:
+            with self.subTest(created=created):
+                edges, skipped = recent_signatures(
+                    [RECORD | dict(created_at=created, updated_at=NOW.isoformat())],
+                    now=NOW, since=since)
+                self.assertEqual((len(edges), skipped), (expected, unknown))
+        self.assertEqual(recent_signatures([RECORD], now=NOW, since=since), ([], 1))
+        self.assertEqual(recent_signatures([RECORD | dict(completed=False)], now=NOW, since=since), ([], 0))
