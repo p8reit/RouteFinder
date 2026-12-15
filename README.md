@@ -56,6 +56,16 @@ closure notice. Failed fetches or sends are retried next poll. Django's cache
 holds route fingerprints and a short polling lock. Clearing it can repeat the
 initial post. For shared deduplication across restarts use a persistent cache.
 
+## Wanderer connection lifetime
+
+The current authorized Wanderer map is authoritative for mapped connection presence.
+RouteFinder does not calculate a local age cutoff from insertion or update timestamps.
+A connection disappears from routing on a fresh successful fetch when Wanderer removes
+it, marks it deleted, or it fails the existing mass, life-status, ship-size or data
+validation rules. The old standalone max_age_hours option no longer applies.
+EVE Scout expiration is unchanged. Map presence is not proof of live traversability;
+scout before travel.
+
 ## Development
 
 Python 3.12. The standalone tests use Django and Pycord with in-memory SQLite, a mocked AuthBot identity and no live Discord connection.
