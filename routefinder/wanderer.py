@@ -98,7 +98,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def load_connections(base_url, map_id, token, *, now, max_age=MAX_AGE):
+def load_connections(base_url, map_id, token, *, now):
     """HTTPS only; no credential forwarding across redirects."""
     parts = urlsplit(base_url)
     if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment or parts.path not in ("", "/"):
