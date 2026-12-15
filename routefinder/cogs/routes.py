@@ -7,7 +7,7 @@ from asgiref.sync import sync_to_async
 from django.conf import settings
 
 from routefinder.access import authorize
-from routefinder.home import monitor_home
+from routefinder.home import monitor_home, home_status
 from routefinder.scout_monitor import monitor_scout, replay_scout
 from routefinder.service import calculate
 from routefinder.embeds import notification, reply_embeds
@@ -127,6 +127,20 @@ class RouteFinderCog(commands.Cog):
         "routefinder", "Plan EVE routes",
         guild_ids=[int(settings.DISCORD_GUILD_ID)],
     )
+
+    @routefinder.command(name="home_status", description="Command only: show or publish current Brothel routes")
+    async def home_status_command(self, ctx: discord.ApplicationContext,
+                    publish: discord.Option(bool, description="Publish to configured home channel") = False,
+                    full_route: discord.Option(bool, description="Include detailed routes from all origins") = False):
+        await ctx.defer(ephemeral=True)
+        if not await check_access(ctx, ctx.author, "home_status"):
+            return
+        try:
+            result = await home_status(self.bot, ctx, publish, full_route)
+        except Exception as exc:
+            logger.error("Home status failed: %s", type(exc).__name__)
+            result = "Home status failed. Check provider and bot logs."
+        await send_private(ctx, result)
 
     @routefinder.command(name="replay_scout", description="Command only: replay recent active Scout signatures")
     async def replay_scout_command(self, ctx: discord.ApplicationContext,
