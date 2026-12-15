@@ -40,7 +40,7 @@ def find_route(edges, origin, destination, *, now, ship_size='xlarge', allowed_m
                 if edge.expires_at <= now:
                     continue
             elif not (edge.source == 'wanderer' and allow_mapped_lifetime
-                      and edge.usable_until is not None and edge.usable_until > now):
+                      ):
                 continue
             if edge.usable_until is not None and edge.usable_until <= now:
                 continue
