@@ -22,13 +22,14 @@ class WandererTests(unittest.TestCase):
         self.assertIsNone(find_route(edges,1,2,now=NOW,allow_mapped_lifetime=True))
         self.assertIsNone(find_route(edges,1,2,now=NOW,allowed_maps={"map"}))
         self.assertEqual(len(find_route(edges,1,2,now=NOW,allowed_maps={"map"},allow_mapped_lifetime=True)),1)
-        self.assertIsNone(find_route(edges,1,2,now=NOW+timedelta(hours=12),allowed_maps={"map"},allow_mapped_lifetime=True))
+        self.assertEqual(len(find_route(edges,1,2,now=NOW+timedelta(hours=12),allowed_maps={"map"},allow_mapped_lifetime=True)),1)
 
     def test_rejected_connections(self):
         for changes in (dict(type=1),dict(mass_status=1),dict(mass_status=2),
                         dict(time_status=0),dict(time_status=1),dict(time_status=2),
                         dict(time_status=3),dict(ship_size_type=99),dict(map_id="other"),
-                        dict(inserted_at="2026-12-10T07:00:00Z")):
+                        dict(inserted_at="2026-12-10T21:00:00Z"), dict(deleted=True),
+                        dict(updated_at="2026-12-10T21:00:00Z")):
             with self.subTest(changes=changes):
                 self.assertEqual(self.edges([C|changes]),[])
 
@@ -44,4 +45,21 @@ class WandererTests(unittest.TestCase):
         edges = self.edges([old], signatures)
         self.assertEqual([e.signature for e in edges], [None,None])
         self.assertEqual(len(find_route(edges,1,2,now=NOW,allowed_maps={"map"},allow_mapped_lifetime=True)),1)
-        self.assertEqual(connection_edges([old],signatures,map_id="map",now=NOW,max_age=timedelta(hours=4))[0],[])
+        self.assertTrue(all(e.usable_until is None for e in edges))
+
+    def test_wanderer_owns_expiration(self):
+        for hours in (12.2, 12.75, 24, 48, 72):
+            for status in (4, 5, 6):
+                with self.subTest(hours=hours, status=status):
+                    old = C | dict(inserted_at=(NOW-timedelta(hours=hours)).isoformat(),
+                                   updated_at=(NOW-timedelta(hours=5.94)).isoformat(),
+                                   time_status=status)
+                    edges = self.edges([old])
+                    self.assertEqual(len(edges), 2)
+                    self.assertEqual(len(find_route(edges, 1, 2, now=NOW,
+                        allowed_maps={"map"}, allow_mapped_lifetime=True)), 1)
+        self.assertIsNone(find_route(self.edges([]), 1, 2, now=NOW,
+            allowed_maps={"map"}, allow_mapped_lifetime=True))
+        self.assertIsNone(find_route(self.edges([C | dict(deleted=True)]), 1, 2,
+            now=NOW, allowed_maps={"map"}, allow_mapped_lifetime=True))
+
